@@ -13,7 +13,7 @@ struct DesktopImprovementsApp: App {
         Settings {
             SettingsView()
                 .environmentObject(app)
-                .frame(minWidth: 640, minHeight: 480)
+                .frame(minWidth: 720, minHeight: 520)
         }
     }
 }

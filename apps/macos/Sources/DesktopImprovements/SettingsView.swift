@@ -2,10 +2,38 @@ import AppKit
 import SwiftUI
 
 struct SettingsView: View {
+    enum Pane: String, CaseIterable, Identifiable, Hashable {
+        case focus
+        case browsers
+        case emoji
+        case general
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .focus: return "Focus"
+            case .browsers: return "Browsers"
+            case .emoji: return "Emoji"
+            case .general: return "General"
+            }
+        }
+
+        var icon: String {
+            switch self {
+            case .focus: return "cursorarrow.motionlines"
+            case .browsers: return "safari"
+            case .emoji: return "face.smiling"
+            case .general: return "gearshape"
+            }
+        }
+    }
+
     @EnvironmentObject private var app: AppState
+    @State private var selection: Pane? = .focus
 
     var body: some View {
-        tabs
+        split
             .onChange(of: app.config) { _, _ in
                 app.apply()
             }
@@ -24,24 +52,38 @@ struct SettingsView: View {
     }
 
     @ViewBuilder
-    private var tabs: some View {
+    private var split: some View {
         if #available(macOS 15.0, *) {
-            tabView.containerBackground(.ultraThinMaterial, for: .window)
+            layout.containerBackground(.ultraThinMaterial, for: .window)
         } else {
-            tabView.glassWindowBackground()
+            layout.glassWindowBackground()
         }
     }
 
-    private var tabView: some View {
-        TabView {
-            FocusSettingsView()
-                .tabItem { Label("Focus", systemImage: "cursorarrow.motionlines") }
-            BrowserSettingsView()
-                .tabItem { Label("Browsers", systemImage: "safari") }
-            EmojiSettingsView()
-                .tabItem { Label("Emoji", systemImage: "face.smiling") }
-            GeneralSettingsView()
-                .tabItem { Label("General", systemImage: "gearshape") }
+    private var layout: some View {
+        NavigationSplitView {
+            List(selection: $selection) {
+                ForEach(Pane.allCases) { pane in
+                    Label(pane.title, systemImage: pane.icon)
+                        .tag(pane)
+                }
+            }
+            .listStyle(.sidebar)
+            .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 220)
+        } detail: {
+            detail
+                .frame(minWidth: 480, minHeight: 440)
+        }
+        .navigationTitle("Desktop Improvements")
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        switch selection ?? .focus {
+        case .focus: FocusSettingsView()
+        case .browsers: BrowserSettingsView()
+        case .emoji: EmojiSettingsView()
+        case .general: GeneralSettingsView()
         }
     }
 
