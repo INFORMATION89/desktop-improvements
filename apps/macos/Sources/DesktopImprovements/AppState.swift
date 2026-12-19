@@ -68,9 +68,24 @@ final class AppState: ObservableObject {
         if let loaded = result.config {
             config = loaded
             configError = nil
+            if seedSystemMarginIfNeeded() {
+                _ = Core.saveConfig(config, path: configPath)
+            }
         } else {
             configError = result.error
         }
+    }
+
+    /// Earlier builds defaulted the margin to 0, which silently disabled the
+    /// gap even though macOS has "Tiled windows have margins" enabled. Seed
+    /// the standard 8 pt once; the Layout slider can still change it.
+    private func seedSystemMarginIfNeeded() -> Bool {
+        let key = "WindowEdgeMarginSeeded"
+        guard !UserDefaults.standard.bool(forKey: key) else { return false }
+        UserDefaults.standard.set(true, forKey: key)
+        guard config.window.edgeMargin == 0 else { return false }
+        config.window.edgeMargin = 8
+        return true
     }
 
     func apply() {

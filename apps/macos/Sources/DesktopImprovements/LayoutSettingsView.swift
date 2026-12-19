@@ -85,7 +85,7 @@ struct LayoutSettingsView: View {
             } header: {
                 Text("Tolerance")
             } footer: {
-                Text("A maximized window snaps back when it drifts less than the snap-back threshold. A larger change counts as intentional.")
+                Text("A maximized window snaps back when it drifts less than the snap-back threshold. A larger change counts as intentional. The Edge margin follows the system \"Tiled windows have margins\" setting.")
             }
 
             Section {

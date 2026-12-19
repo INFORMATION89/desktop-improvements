@@ -126,16 +126,24 @@ impl WindowKeeper {
                 if deviation <= 0.5 {
                     return WindowDecision::Keep;
                 }
-                if deviation <= self.config.drift_tolerance {
-                    return WindowDecision::Snap { frame: target };
-                }
                 let changed = previous
                     .map(|last| frame.deviation(last))
-                    .unwrap_or(0.0);
+                    .unwrap_or(f64::MAX);
+                // Only correct a frame that has actually settled. While Loop
+                // (or another tool) animates a window, frames keep changing and
+                // we must not pull them back.
+                let stable = changed <= 1.0;
+                if deviation <= self.config.drift_tolerance && stable {
+                    return WindowDecision::Snap { frame: target };
+                }
                 if deviation <= self.config.intentional_threshold
                     && changed <= self.config.intentional_threshold
                 {
-                    return WindowDecision::Snap { frame: target };
+                    return if stable {
+                        WindowDecision::Snap { frame: target }
+                    } else {
+                        WindowDecision::Keep
+                    };
                 }
                 // A real move or resize: the user (or another tool) meant it.
                 self.maximized = false;
@@ -236,6 +244,8 @@ mod tests {
         cfg.edge_margin = 8.0;
         let mut keeper = WindowKeeper::new(cfg);
         let target = Rect::new(8.0, 33.0, 1424.0, 814.0);
+        // A full-size window is recognized as maximized and inset to leave the
+        // system gap.
         assert_eq!(
             keeper.observe(visible(), visible()),
             WindowDecision::Snap { frame: target }
@@ -251,12 +261,19 @@ mod tests {
         assert!(keeper.is_maximized());
 
         let drifted = Rect::new(0.0, 25.0, 1440.0, 824.0);
+        // First sighting could still be a moving window: wait one tick.
+        assert_eq!(keeper.observe(drifted, target), WindowDecision::Keep);
+        // Stable drift: snap back.
         assert_eq!(
             keeper.observe(drifted, target),
             WindowDecision::Snap { frame: target }
         );
 
+        // The shell applied the snap.
+        assert_eq!(keeper.observe(target, target), WindowDecision::Keep);
+
         let nudged = Rect::new(3.0, 27.0, 1438.0, 828.0);
+        assert_eq!(keeper.observe(nudged, target), WindowDecision::Keep);
         assert_eq!(
             keeper.observe(nudged, target),
             WindowDecision::Snap { frame: target }
@@ -310,6 +327,24 @@ mod tests {
         let mut keeper = WindowKeeper::new(cfg);
         let frame = Rect::new(5000.0, 5000.0, 500.0, 400.0);
         assert_eq!(keeper.observe(frame, visible()), WindowDecision::Keep);
+    }
+
+    #[test]
+    fn does_not_fight_an_animation() {
+        let mut keeper = WindowKeeper::new(config());
+        let target = visible();
+        keeper.observe(target, target);
+        assert!(keeper.is_maximized());
+
+        // Loop starts shrinking the window: the first frame is only slightly
+        // different, but it is still moving, so we wait instead of snapping.
+        let first = Rect::new(0.0, 25.0, 1430.0, 820.0);
+        assert_eq!(keeper.observe(first, target), WindowDecision::Keep);
+
+        // The next frame shows the real intent: a half-screen snap.
+        let half = Rect::new(0.0, 25.0, 720.0, 830.0);
+        assert_eq!(keeper.observe(half, target), WindowDecision::Keep);
+        assert!(!keeper.is_maximized());
     }
 
     #[test]
