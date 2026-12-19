@@ -112,6 +112,12 @@ open "dist/Desktop Improvements.app"
 On first run grant **Accessibility** and **Input Monitoring** in System
 Settings, then enable focus from the menu bar item.
 
+The build signs with a local self-signed development identity when one is
+available (kept in a dedicated keychain under
+`~/Library/Application Support/DesktopImprovements/`), so macOS permission
+grants survive rebuilds. Without it, the script falls back to ad-hoc signing
+and every rebuild resets the grants.
+
 Fast checks without building the UI:
 
 ```bash
