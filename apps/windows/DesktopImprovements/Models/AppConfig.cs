@@ -52,6 +52,7 @@ public sealed class FocusConfig
     public ulong SettleMs { get; set; } = 16;
     public ulong CooldownMs { get; set; } = 120;
     public bool RequireMouseStop { get; set; } = true;
+    public bool ClickToFocus { get; set; }
     public double MouseDelta { get; set; }
     public List<string> IgnoreApps { get; set; } = new();
     public List<string> IgnoreTitles { get; set; } = new();

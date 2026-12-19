@@ -156,6 +156,19 @@ pub extern "C" fn di_focus_tick(
     action_json(state.state.on_tick(now_ms, hit.as_ref()))
 }
 
+#[no_mangle]
+pub extern "C" fn di_focus_mouse_down(
+    state: *mut DiFocus,
+    now_ms: u64,
+    hit_json: *const c_char,
+) -> *mut c_char {
+    let hit = hit_window(hit_json);
+    let Some(state) = (unsafe { state.as_mut() }) else {
+        return action_json(FocusAction::None);
+    };
+    action_json(state.state.on_mouse_down(now_ms, hit.as_ref()))
+}
+
 /// The shell tells us which window really has focus.
 #[no_mangle]
 pub extern "C" fn di_focus_set_focused(state: *mut DiFocus, hit_json: *const c_char) {

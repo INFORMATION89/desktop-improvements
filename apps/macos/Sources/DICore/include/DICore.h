@@ -26,6 +26,7 @@ void di_focus_free(DiFocus *state);
 char *di_focus_mouse_move(DiFocus *state, double x, double y, uint64_t now_ms,
                          const char *hit_json);
 char *di_focus_tick(DiFocus *state, uint64_t now_ms, const char *hit_json);
+char *di_focus_mouse_down(DiFocus *state, uint64_t now_ms, const char *hit_json);
 void di_focus_set_focused(DiFocus *state, const char *hit_json);
 void di_focus_set_suppressed(DiFocus *state, bool suppressed);
 void di_focus_set_config(DiFocus *state, const char *config_json);

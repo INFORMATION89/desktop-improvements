@@ -26,26 +26,38 @@ struct BrowserSettingsView: View {
 
             Section {
                 ForEach($app.config.browser.rules) { $rule in
-                    HStack {
-                        TextField("github.com", text: $rule.pattern)
-                        Picker("Browser", selection: $rule.browser) {
-                            ForEach(app.browser.browsers) { browser in
-                                Text(browser.name).tag(browser.bundleID)
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            TextField("github.com", text: $rule.pattern)
+                            Picker("Browser", selection: $rule.browser) {
+                                ForEach(app.browser.browsers) { browser in
+                                    Text(browser.name).tag(browser.bundleID)
+                                }
+                                if !rule.browser.isEmpty,
+                                   !app.browser.browsers.contains(where: { $0.bundleID == rule.browser }) {
+                                    Text(rule.browser).tag(rule.browser)
+                                }
                             }
-                            if !rule.browser.isEmpty,
-                               !app.browser.browsers.contains(where: { $0.bundleID == rule.browser }) {
-                                Text(rule.browser).tag(rule.browser)
+                            .labelsHidden()
+                            Button(role: .destructive) {
+                                app.config.browser.rules.removeAll { $0.id == rule.id }
+                            } label: {
+                                Image(systemName: "minus.circle")
                             }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Remove rule")
                         }
-                        .labelsHidden()
-                        Button(role: .destructive) {
-                            app.config.browser.rules.removeAll { $0.id == rule.id }
-                        } label: {
-                            Image(systemName: "minus.circle")
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Remove rule")
+                        TextField(
+                            "Profile (optional, e.g. Default or Profile 1)",
+                            text: Binding(
+                                get: { $rule.wrappedValue.profile ?? "" },
+                                set: { $rule.wrappedValue.profile = $0.isEmpty ? nil : $0 }
+                            )
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     }
+                    .padding(.vertical, 2)
                 }
 
                 HStack {
@@ -64,7 +76,7 @@ struct BrowserSettingsView: View {
             } header: {
                 Text("Rules")
             } footer: {
-                Text("First match wins. Patterns match the full URL or its host, with * and ? wildcards.")
+                Text("First match wins. Patterns match the full URL or its host, with * and ? wildcards. Profiles are passed as --profile-directory to Chromium browsers.")
             }
 
             Section("Test a URL") {

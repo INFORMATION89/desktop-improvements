@@ -46,6 +46,11 @@ internal static class CoreInterop
         [MarshalAs(UnmanagedType.LPUTF8Str)] string hitJson);
 
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr di_focus_mouse_down(
+        IntPtr state, ulong nowMs,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string hitJson);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     private static extern void di_focus_set_focused(
         IntPtr state, [MarshalAs(UnmanagedType.LPUTF8Str)] string hitJson);
 
@@ -95,6 +100,9 @@ internal static class CoreInterop
 
     public static string FocusTick(IntPtr state, ulong nowMs, string hitJson) =>
         Take(di_focus_tick(state, nowMs, hitJson));
+
+    public static string FocusMouseDown(IntPtr state, ulong nowMs, string hitJson) =>
+        Take(di_focus_mouse_down(state, nowMs, hitJson));
 
     public static void FocusSetFocused(IntPtr state, string hitJson) =>
         di_focus_set_focused(state, hitJson);

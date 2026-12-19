@@ -13,11 +13,11 @@ Fixed here:
 | #295 | Window under the pointer is raised after switching spaces | Space changes are observed and focus is suppressed for 250 ms |
 | #155, #251 | Password fields / unresponsive apps | Activation is skipped while secure input is active, AX calls have a 0.25 s messaging timeout, and keystrokes are never buffered in secure fields |
 | #241 | Closing a window takes a couple of tries | Pending activations are cancelled on mouse-down and the cooldown prevents immediate re-focus |
+| #248 | Refocus on click instead of mouse movement | `click_to_focus` mode: hovering only tracks, clicking activates |
 | #238, #214, #131, #303 | Window still raises with "raise" disabled | App activation is skipped when Raise is off. macOS can still raise a window when it receives keyboard focus, which the UI now explains |
 
 Worth doing later:
 
-- #248 – optional click-to-focus mode instead of hover focus.
 - #292 – Quick Look previews invisible to AX hit-testing. We hit-test with
   `CGWindowList`, so previews should be visible, but this needs a real check.
 - #271 – avoid focusing a window that would make the current one disappear.
@@ -33,11 +33,10 @@ Fixed here:
 | #24 | Some browsers do not appear in the list | Handlers are queried for both `http` and `https` |
 | #39 | The same browser shows up twice | Results are deduplicated by bundle id |
 | #51 | Rules settings crash when the target app is missing | An unknown bundle id is kept in the picker and opening falls back to the system default |
+| #4 | Chrome profile support | A rule's profile is passed as `--profile-directory` for Chromium browsers |
 
 Known gaps:
 
-- #4 – Chrome profile support. `BrowserRule.profile` exists in the model, but
-  the macOS shell does not pass profile arguments to the browser yet.
 - #45 – several URLs opened in quick succession. We call `NSWorkspace` once per
   URL; verify with a stress test before adding batching.
 - #58 – `ASWebAuthenticationSession` login flows can break when a link is

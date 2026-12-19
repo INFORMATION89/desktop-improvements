@@ -132,10 +132,11 @@ struct FocusSettingsView: View {
             Section {
                 Toggle("Raise the hovered window", isOn: $app.config.focus.raiseWindow)
                 Toggle("Focus the hovered window", isOn: $app.config.focus.focusWindow)
+                Toggle("Focus on click instead of hover", isOn: $app.config.focus.clickToFocus)
             } header: {
                 Text("Behaviour")
             } footer: {
-                Text("Focusing a window also brings it forward on macOS. Turn both off to only track the pointer.")
+                Text("Focusing a window also brings it forward on macOS. Click-to-focus only activates the window you click.")
             }
 
             Section {

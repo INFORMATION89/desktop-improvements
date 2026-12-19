@@ -56,6 +56,7 @@ public sealed partial class MainWindow : Window
         RequireMouseStop.IsOn = _config.Focus.RequireMouseStop;
         RaiseWindow.IsOn = _config.Focus.RaiseWindow;
         FocusWindow.IsOn = _config.Focus.FocusWindow;
+        ClickToFocus.IsOn = _config.Focus.ClickToFocus;
         SettleSlider.Value = _config.Focus.SettleMs;
         DelaySlider.Value = _config.Focus.DelayMs;
         CooldownSlider.Value = _config.Focus.CooldownMs;
@@ -86,6 +87,7 @@ public sealed partial class MainWindow : Window
         _config.Focus.RequireMouseStop = RequireMouseStop.IsOn;
         _config.Focus.RaiseWindow = RaiseWindow.IsOn;
         _config.Focus.FocusWindow = FocusWindow.IsOn;
+        _config.Focus.ClickToFocus = ClickToFocus.IsOn;
         _config.Focus.SettleMs = (ulong)SettleSlider.Value;
         _config.Focus.DelayMs = (ulong)DelaySlider.Value;
         _config.Focus.CooldownMs = (ulong)CooldownSlider.Value;
@@ -137,7 +139,9 @@ public sealed partial class MainWindow : Window
     private void RefreshRules()
     {
         RulesList.ItemsSource = _config.Browser.Rules
-            .Select(rule => $"{rule.Pattern}  ->  {rule.Browser}")
+            .Select(rule => string.IsNullOrEmpty(rule.Profile)
+                ? $"{rule.Pattern}  ->  {rule.Browser}"
+                : $"{rule.Pattern}  ->  {rule.Browser} ({rule.Profile})")
             .ToList();
     }
 
@@ -174,9 +178,13 @@ public sealed partial class MainWindow : Window
         {
             Pattern = RulePattern.Text.Trim(),
             Browser = RuleBrowser.Text.Trim(),
+            Profile = string.IsNullOrWhiteSpace(RuleProfile.Text)
+                ? null
+                : RuleProfile.Text.Trim(),
         });
         RulePattern.Text = "";
         RuleBrowser.Text = "";
+        RuleProfile.Text = "";
         ApplyFromUi();
         RefreshRules();
     }
@@ -190,7 +198,12 @@ public sealed partial class MainWindow : Window
 
     private void OnOpenTestUrl(object sender, RoutedEventArgs e)
     {
-        BrowserRouter.Open(TestUrl.Text, _config.Browser.DefaultBrowser);
+        var target = BrowserRouter.RouteTarget(
+            TestUrl.Text, _config.Browser.Rules, _config.Browser.DefaultBrowser);
+        BrowserRouter.Open(
+            TestUrl.Text,
+            target?.Browser ?? _config.Browser.DefaultBrowser,
+            target?.Profile);
     }
 
     private async void OnExpandClipboard(object sender, RoutedEventArgs e)

@@ -61,6 +61,8 @@ pub enum ActivateReason {
     MouseStopped,
     /// A delayed activation fired from a timer tick.
     Delayed,
+    /// The pointer clicked the window in click-to-focus mode.
+    Clicked,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -147,10 +149,54 @@ impl FocusState {
         self.consider(now_ms, hit, true)
     }
 
+    /// Feed a pointer click. In click-to-focus mode this is the only event that
+    /// can activate a window; in hover mode the system already focuses on click.
+    pub fn on_mouse_down(&mut self, now_ms: u64, hit: Option<&WindowInfo>) -> FocusAction {
+        if !self.cfg.enabled || self.suppressed || !self.cfg.click_to_focus {
+            return FocusAction::None;
+        }
+        let Some(hit) = hit else {
+            return FocusAction::None;
+        };
+        if self.should_ignore(hit) {
+            return FocusAction::None;
+        }
+        if let Some(focused) = &self.focused {
+            if self
+                .cfg
+                .stay_focused_bundle_ids
+                .iter()
+                .any(|bundle| matches(bundle, &focused.bundle_id))
+            {
+                return FocusAction::None;
+            }
+        }
+        if self.focused.as_ref().map(WindowInfo::key) == Some(hit.key()) {
+            return FocusAction::None;
+        }
+        if let Some((key, activated_at)) = self.last_activation {
+            if key == hit.key() && now_ms.saturating_sub(activated_at) < self.cfg.cooldown_ms {
+                return FocusAction::None;
+            }
+        }
+
+        self.last_activation = Some((hit.key(), now_ms));
+        self.focused = Some(hit.clone());
+        self.hover = Some(hit.clone());
+        self.activations += 1;
+        FocusAction::Activate {
+            window: hit.clone(),
+            reason: ActivateReason::Clicked,
+        }
+    }
+
     /// Absolute timestamp (same clock as `now_ms`) at which the next decision
     /// could change, or `None` when there is nothing pending.
     pub fn next_deadline_ms(&self, now_ms: u64) -> Option<u64> {
         if !self.cfg.enabled || self.suppressed {
+            return None;
+        }
+        if self.cfg.click_to_focus {
             return None;
         }
         let hover = self.hover.as_ref()?;
@@ -202,6 +248,10 @@ impl FocusState {
         if window_changed {
             self.hover = Some(hit.clone());
             self.hover_since_ms = now_ms;
+        }
+
+        if self.cfg.click_to_focus {
+            return FocusAction::None;
         }
 
         let Some(hover) = self.hover.clone() else {
@@ -429,5 +479,44 @@ mod tests {
             .on_mouse_move(Point { x: 0.0, y: 0.0 }, 10, Some(&w))
             .is_activate());
         assert_eq!(state.next_deadline_ms(10), None);
+    }
+
+    #[test]
+    fn click_mode_does_not_focus_on_hover() {
+        let mut cfg = FocusConfig::default();
+        cfg.click_to_focus = true;
+        cfg.require_mouse_stop = false;
+        let mut state = FocusState::new(cfg);
+        let w = window("w", 1, "W");
+
+        assert_eq!(
+            state.on_mouse_move(Point { x: 0.0, y: 0.0 }, 10, Some(&w)),
+            FocusAction::None
+        );
+        assert_eq!(state.next_deadline_ms(10), None);
+        assert!(state.on_mouse_down(20, Some(&w)).is_activate());
+        assert_eq!(state.on_mouse_down(30, Some(&w)), FocusAction::None);
+    }
+
+    #[test]
+    fn click_mode_still_honors_ignore_lists() {
+        let mut cfg = FocusConfig::default();
+        cfg.click_to_focus = true;
+        cfg.ignore_apps = vec!["slack".into()];
+        let mut state = FocusState::new(cfg);
+        let slack = window("com.tinyspeck.slackmacgap", 1, "Slack");
+        assert_eq!(state.on_mouse_down(10, Some(&slack)), FocusAction::None);
+    }
+
+    #[test]
+    fn hover_mode_leaves_clicks_to_the_system() {
+        let mut cfg = FocusConfig::default();
+        cfg.require_mouse_stop = false;
+        let mut state = FocusState::new(cfg);
+        let w = window("w", 1, "W");
+        assert!(state
+            .on_mouse_move(Point { x: 0.0, y: 0.0 }, 10, Some(&w))
+            .is_activate());
+        assert_eq!(state.on_mouse_down(20, Some(&w)), FocusAction::None);
     }
 }

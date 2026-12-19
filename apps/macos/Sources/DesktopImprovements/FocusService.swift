@@ -210,16 +210,20 @@ final class FocusService: ObservableObject {
             }
             let point = topLeftPoint(event.location)
             lastCursor = point
-            var hit = windowUnderPointer(at: point)
-            if let newHit = hit,
-               newHit.pid != lastHit?.pid || newHit.windowId != lastHit?.windowId {
-                hit = enrich(newHit, at: point)
-            }
+            let hit = currentHit(at: point)
             lastHit = hit
             let action = callCore(move: true, hit: hit, point: point)
             handle(action: action)
         case .leftMouseDown:
             cancelDeadline()
+            guard settings.clickToFocus, !IsSecureEventInputEnabled() else {
+                return
+            }
+            let point = topLeftPoint(event.location)
+            lastCursor = point
+            let hit = currentHit(at: point)
+            lastHit = hit
+            handle(action: callCoreClick(hit: hit))
         case .keyDown:
             let code = event.getIntegerValueField(.keyboardEventKeycode)
             if code == 59 || code == 62 { // left / right control
@@ -286,8 +290,26 @@ final class FocusService: ObservableObject {
 
     // MARK: - Core bridge
 
-    private func callCore(move: Bool, hit: HoverWindow?, point: CGPoint) -> FocusActionPayload? {
+    private func currentHit(at point: CGPoint) -> HoverWindow? {
+        var hit = windowUnderPointer(at: point)
+        if let newHit = hit,
+           newHit.pid != lastHit?.pid || newHit.windowId != lastHit?.windowId {
+            hit = enrich(newHit, at: point)
+        }
+        return hit
+    }
+
+    private func callCoreClick(hit: HoverWindow?) -> FocusActionPayload? {
         guard let state else { return nil }
+        let hitJSON = encode(hit)
+        let raw = hitJSON.withCString {
+            takeString(di_focus_mouse_down(state, nowMs(), $0))
+        }
+        guard let data = raw.data(using: .utf8) else { return nil }
+        return try? Core.decoder.decode(FocusActionPayload.self, from: data)
+    }
+
+    private func callCore(move: Bool, hit: HoverWindow?, point: CGPoint) -> FocusActionPayload? {        guard let state else { return nil }
         let now = nowMs()
         let hitJSON = encode(hit)
         let raw = hitJSON.withCString { pointer -> String in

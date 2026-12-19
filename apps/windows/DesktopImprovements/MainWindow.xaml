@@ -16,6 +16,7 @@
                     <ToggleSwitch x:Name="RequireMouseStop" Header="Require the pointer to stop" Toggled="OnSettingChanged" />
                     <ToggleSwitch x:Name="RaiseWindow" Header="Raise the hovered window" Toggled="OnSettingChanged" />
                     <ToggleSwitch x:Name="FocusWindow" Header="Focus the hovered window" Toggled="OnSettingChanged" />
+                    <ToggleSwitch x:Name="ClickToFocus" Header="Focus on click instead of hover" Toggled="OnSettingChanged" />
 
                     <TextBlock Text="Settle time" Style="{StaticResource SubtitleTextBlockStyle}" />
                     <Slider x:Name="SettleSlider" Minimum="0" Maximum="100" StepFrequency="1" ValueChanged="OnSliderChanged" />
@@ -50,11 +51,13 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="160" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBox x:Name="RulePattern" PlaceholderText="github.com" />
                         <TextBox x:Name="RuleBrowser" Grid.Column="1" PlaceholderText="com.google.Chrome" />
-                        <Button Grid.Column="2" Content="Add" Click="OnAddRule" />
+                        <TextBox x:Name="RuleProfile" Grid.Column="2" PlaceholderText="Profile (optional)" />
+                        <Button Grid.Column="3" Content="Add" Click="OnAddRule" />
                     </Grid>
                     <ListView x:Name="RulesList" Height="140" />
                     <Button Content="Clear rules" Click="OnClearRules" />

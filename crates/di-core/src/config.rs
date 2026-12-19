@@ -49,6 +49,8 @@ pub struct FocusConfig {
     /// Minimum time between two activations of the same window.
     pub cooldown_ms: u64,
     pub require_mouse_stop: bool,
+    /// Focus only when the pointer is clicked instead of on hover.
+    pub click_to_focus: bool,
     /// Minimum pointer travel that counts as movement (0.0 = every event).
     pub mouse_delta: f64,
     /// Bundle ids, app names or window titles to ignore.
@@ -72,6 +74,7 @@ impl Default for FocusConfig {
             settle_ms: 16,
             cooldown_ms: 120,
             require_mouse_stop: true,
+            click_to_focus: false,
             mouse_delta: 0.0,
             ignore_apps: Vec::new(),
             ignore_titles: Vec::new(),

@@ -57,6 +57,11 @@ public sealed class FocusEngine : IDisposable
     [DllImport("kernel32.dll")]
     private static extern uint GetCurrentThreadId();
 
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int virtualKey);
+
+    private const int VK_LBUTTON = 0x01;
+
     private sealed class HoverWindow
     {
         public int Pid { get; set; }
@@ -70,6 +75,7 @@ public sealed class FocusEngine : IDisposable
     private readonly long _startedAt = Stopwatch.GetTimestamp();
     private Point _lastPoint;
     private bool _hasLastPoint;
+    private bool _leftButtonWasDown;
     private bool _disposed;
 
     public FocusEngine(string focusConfigJson)
@@ -108,9 +114,15 @@ public sealed class FocusEngine : IDisposable
         _lastPoint = point;
         _hasLastPoint = true;
 
-        var raw = moved
-            ? CoreInterop.FocusMouseMove(_state, point.X, point.Y, now, hitJson)
-            : CoreInterop.FocusTick(_state, now, hitJson);
+        var leftDown = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+        var clicked = leftDown && !_leftButtonWasDown;
+        _leftButtonWasDown = leftDown;
+
+        var raw = clicked
+            ? CoreInterop.FocusMouseDown(_state, now, hitJson)
+            : moved
+                ? CoreInterop.FocusMouseMove(_state, point.X, point.Y, now, hitJson)
+                : CoreInterop.FocusTick(_state, now, hitJson);
 
         if (raw.Contains("\"action\":\"activate\"", StringComparison.Ordinal))
         {

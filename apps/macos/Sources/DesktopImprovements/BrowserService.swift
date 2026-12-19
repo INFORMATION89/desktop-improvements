@@ -66,10 +66,42 @@ final class BrowserService: ObservableObject {
             return
         }
 
+        // Chromium browsers accept a profile directory on the command line.
+        // NSWorkspace cannot pass arguments, so launch the executable directly
+        // and let the running browser instance handle it.
+        if let profile = target.profile,
+           !profile.isEmpty,
+           Self.supportsProfiles.contains(bundleID),
+           let executable = Bundle(url: appURL)?.executableURL {
+            let process = Process()
+            process.executableURL = executable
+            process.arguments = [
+                "--profile-directory=\(profile)",
+                "--new-window",
+                url.absoluteString,
+            ]
+            do {
+                try process.run()
+                return
+            } catch {
+                // Fall back to a plain open below.
+            }
+        }
+
         NSWorkspace.shared.open(
             [url],
             withApplicationAt: appURL,
             configuration: NSWorkspace.OpenConfiguration()
         )
     }
+
+    private static let supportsProfiles: Set<String> = [
+        "com.google.Chrome",
+        "com.google.Chrome.beta",
+        "com.google.Chrome.canary",
+        "com.microsoft.edgemac",
+        "com.brave.Browser",
+        "org.chromium.Chromium",
+        "com.vivaldi.Vivaldi",
+    ]
 }

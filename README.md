@@ -123,6 +123,7 @@ settle_ms = 16      # pointer must rest this long
 delay_ms = 0
 cooldown_ms = 120
 require_mouse_stop = true
+click_to_focus = false
 ignore_apps = ["IntelliJ IDEA"]
 ignore_titles = ["window"]
 

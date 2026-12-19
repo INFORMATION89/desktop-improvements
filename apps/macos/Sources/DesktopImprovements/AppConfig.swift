@@ -16,6 +16,7 @@ struct FocusSettings: Codable, Equatable {
     var settleMs: UInt64 = 16
     var cooldownMs: UInt64 = 120
     var requireMouseStop = true
+    var clickToFocus = false
     var mouseDelta = 0.0
     var ignoreApps: [String] = []
     var ignoreTitles: [String] = []
