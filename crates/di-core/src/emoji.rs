@@ -5,6 +5,7 @@
 //! * `:smile:`   → emoji
 //! * `::check::` → text symbol
 //! * `:::name:::` → gif, when the shell has an asset for it
+//! * `::::shrug::::` → ASCII art
 //!
 //! Unknown names are left untouched.
 
@@ -130,8 +131,24 @@ pub const SYMBOLS: &[(&str, &str)] = &[
 /// its own table. Unknown `:::name:::` tokens are preserved.
 pub const GIFS: &[(&str, &str)] = &[];
 
+/// ASCII art, written as `::::name::::`.
+pub const ASCII: &[(&str, &str)] = &[
+    ("shrug", r"¯\_(ツ)_/¯"),
+    ("flip", "(╯°□°)╯︵ ┻━┻"),
+    ("table", "┬─┬ノ( º _ ºノ)"),
+    ("lenny", "( ͡° ͜ʖ ͡°)"),
+    ("bear", "ʕ•ᴥ•ʔ"),
+    ("happy", "(＾▽＾)"),
+    ("sad", "(╥﹏╥)"),
+    ("cry", "(ಥ﹏ಥ)"),
+    ("sparkle", "(✨_✨)"),
+    ("cat", "(=^･ω･^=)"),
+    ("wave", "( ´ ▽ ` )ﾉ"),
+    ("dance", "⌐■_■"),
+];
+
 pub fn expand(input: &str, options: EmojiOptions) -> String {
-    expand_with(input, options, EMOJI, SYMBOLS, GIFS)
+    expand_with(input, options, EMOJI, SYMBOLS, GIFS, ASCII)
 }
 
 fn expand_with(
@@ -140,6 +157,7 @@ fn expand_with(
     emoji: &'static [(&'static str, &'static str)],
     symbols: &'static [(&'static str, &'static str)],
     gifs: &'static [(&'static str, &'static str)],
+    ascii: &'static [(&'static str, &'static str)],
 ) -> String {
     let chars: Vec<char> = input.chars().collect();
     let mut out = String::with_capacity(input.len());
@@ -183,6 +201,7 @@ fn expand_with(
                     1 => lookup(&name, emoji),
                     2 if options.symbols => lookup(&name, symbols),
                     3 if options.gifs => lookup(&name, gifs),
+                    4 => lookup(&name, ascii),
                     _ => None,
                 };
                 if let Some(value) = replacement {
@@ -255,6 +274,12 @@ mod tests {
     #[test]
     fn gifs_are_opt_in() {
         assert_eq!(expand(":::party:::", opts()), ":::party:::");
+    }
+
+    #[test]
+    fn expands_ascii_art() {
+        assert_eq!(expand("::::shrug::::", opts()), r"¯\_(ツ)_/¯");
+        assert_eq!(expand("::::bear::::", opts()), "ʕ•ᴥ•ʔ");
     }
 
     #[test]

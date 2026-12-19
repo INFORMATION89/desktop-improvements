@@ -11,7 +11,7 @@ struct EmojiSettingsView: View {
                 Toggle("Expand ::symbols::", isOn: $app.config.emoji.symbols)
                 Toggle("Expand :::gifs::: (needs assets)", isOn: $app.config.emoji.gifs)
             } footer: {
-                Text("Type :smile: in any app to expand it. Needs Accessibility and Input Monitoring.")
+                Text("Type :smile: in any app to expand it. Also ::symbols::, :::gifs::: and ::::ascii::::. Needs Accessibility and Input Monitoring.")
             }
 
             Section("Try it") {

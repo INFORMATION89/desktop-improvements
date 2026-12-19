@@ -158,32 +158,12 @@ impl FocusState {
         let Some(hit) = hit else {
             return FocusAction::None;
         };
-        if self.should_ignore(hit) {
+        if self.blocked(hit, now_ms) {
             return FocusAction::None;
-        }
-        if let Some(focused) = &self.focused {
-            if self
-                .cfg
-                .stay_focused_bundle_ids
-                .iter()
-                .any(|bundle| matches(bundle, &focused.bundle_id))
-            {
-                return FocusAction::None;
-            }
-        }
-        if self.focused.as_ref().map(WindowInfo::key) == Some(hit.key()) {
-            return FocusAction::None;
-        }
-        if let Some((key, activated_at)) = self.last_activation {
-            if key == hit.key() && now_ms.saturating_sub(activated_at) < self.cfg.cooldown_ms {
-                return FocusAction::None;
-            }
         }
 
-        self.last_activation = Some((hit.key(), now_ms));
-        self.focused = Some(hit.clone());
         self.hover = Some(hit.clone());
-        self.activations += 1;
+        self.record_activation(hit, now_ms);
         FocusAction::Activate {
             window: hit.clone(),
             reason: ActivateReason::Clicked,
@@ -234,6 +214,40 @@ impl FocusState {
                 .any(|pattern| matches(pattern, &window.title))
     }
 
+    /// Checks shared by hover and click activation.
+    fn blocked(&self, window: &WindowInfo, now_ms: u64) -> bool {
+        if self.should_ignore(window) {
+            return true;
+        }
+        if let Some(focused) = &self.focused {
+            if self
+                .cfg
+                .stay_focused_bundle_ids
+                .iter()
+                .any(|bundle| matches(bundle, &focused.bundle_id))
+            {
+                return true;
+            }
+        }
+        if self.focused.as_ref().map(WindowInfo::key) == Some(window.key()) {
+            return true;
+        }
+        if let Some((key, activated_at)) = self.last_activation {
+            if key == window.key()
+                && now_ms.saturating_sub(activated_at) < self.cfg.cooldown_ms
+            {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn record_activation(&mut self, window: &WindowInfo, now_ms: u64) {
+        self.last_activation = Some((window.key(), now_ms));
+        self.focused = Some(window.clone());
+        self.activations += 1;
+    }
+
     fn consider(&mut self, now_ms: u64, hit: Option<&WindowInfo>, tick: bool) -> FocusAction {
         if !self.cfg.enabled || self.suppressed {
             return FocusAction::None;
@@ -266,31 +280,10 @@ impl FocusState {
         if now_ms.saturating_sub(self.hover_since_ms) < self.cfg.delay_ms {
             return FocusAction::None;
         }
-        if self.should_ignore(&hover) {
+        if self.blocked(&hover, now_ms) {
             return FocusAction::None;
         }
-        if let Some(focused) = &self.focused {
-            if self
-                .cfg
-                .stay_focused_bundle_ids
-                .iter()
-                .any(|bundle| matches(bundle, &focused.bundle_id))
-            {
-                return FocusAction::None;
-            }
-        }
-        if self.focused.as_ref().map(WindowInfo::key) == Some(hover.key()) {
-            return FocusAction::None;
-        }
-        if let Some((key, activated_at)) = self.last_activation {
-            if key == hover.key() && now_ms.saturating_sub(activated_at) < self.cfg.cooldown_ms {
-                return FocusAction::None;
-            }
-        }
-
-        self.last_activation = Some((hover.key(), now_ms));
-        self.focused = Some(hover.clone());
-        self.activations += 1;
+        self.record_activation(&hover, now_ms);
 
         let reason = if window_changed {
             ActivateReason::WindowChanged

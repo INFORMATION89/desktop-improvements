@@ -21,6 +21,12 @@ final class EmojiService: ObservableObject {
     private var buffer = ""
     private static let marker: Int64 = 0x4449_454D_4F4A_49 // "DIEMOJI"
 
+    /// Keys that move the insertion point or commit text: the buffer no longer
+    /// describes the text around the caret after any of them.
+    private static let boundaryKeys: Set<Int64> = [
+        36, 48, 51, 53, 76, 115, 116, 117, 119, 121, 123, 124, 125, 126,
+    ]
+
     func apply(settings: EmojiSettings) {
         self.settings = settings
         if settings.enabled {
@@ -38,7 +44,8 @@ final class EmojiService: ObservableObject {
         }
         guard AXIsProcessTrusted() else { return }
 
-        let mask = CGEventMask(1) << CGEventType.keyDown.rawValue
+        let mask = (CGEventMask(1) << CGEventType.keyDown.rawValue)
+            | (CGEventMask(1) << CGEventType.leftMouseDown.rawValue)
         guard let tap = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
             place: .headInsertEventTap,
@@ -76,13 +83,24 @@ final class EmojiService: ObservableObject {
             }
             return
         }
-        guard type == .keyDown else { return }
+        guard type == .keyDown else {
+            if type == .leftMouseDown {
+                buffer.removeAll()
+            }
+            return
+        }
         guard event.getIntegerValueField(.eventSourceUserData) != Self.marker else {
             return
         }
         // Do not buffer keystrokes typed into password fields or other
         // secure input contexts.
         if IsSecureEventInputEnabled() {
+            buffer.removeAll()
+            return
+        }
+
+        let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
+        if Self.boundaryKeys.contains(keyCode) {
             buffer.removeAll()
             return
         }

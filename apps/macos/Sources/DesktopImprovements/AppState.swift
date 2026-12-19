@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Foundation
 
@@ -13,6 +14,7 @@ final class AppState: ObservableObject {
     let emoji = EmojiService()
 
     private var cancellables = Set<AnyCancellable>()
+    private var pendingPersist: DispatchWorkItem?
 
     init() {
         configPath = Self.defaultConfigPath()
@@ -34,6 +36,15 @@ final class AppState: ObservableObject {
             )
             .sink { [weak self] _ in
                 self?.objectWillChange.send()
+            }
+            .store(in: &cancellables)
+
+        // A slider drag changes the config many times per second; persist the
+        // latest value once it settles, and flush on quit.
+        NotificationCenter.default
+            .publisher(for: NSApplication.willTerminateNotification)
+            .sink { [weak self] _ in
+                self?.persistNow()
             }
             .store(in: &cancellables)
     }
@@ -60,13 +71,26 @@ final class AppState: ObservableObject {
     }
 
     func apply() {
+        // Live services see every change immediately …
+        focus.apply(settings: config.focus)
+        emoji.apply(settings: config.emoji)
+        // … but disk writes and login-item reconciliation are debounced.
+        pendingPersist?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.persistNow()
+        }
+        pendingPersist = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(300), execute: work)
+    }
+
+    private func persistNow() {
+        pendingPersist?.cancel()
+        pendingPersist = nil
         if let error = Core.saveConfig(config, path: configPath) {
             configError = error
         } else {
             configError = nil
         }
-        focus.apply(settings: config.focus)
-        emoji.apply(settings: config.emoji)
         login.reconcile(desired: config.login.launchAtLogin)
     }
 }
