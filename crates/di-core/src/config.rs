@@ -174,7 +174,7 @@ impl Default for WindowConfig {
             preserve_maximized: true,
             drift_tolerance: 8.0,
             intentional_threshold: 24.0,
-            edge_margin: 0.0,
+            edge_margin: 8.0,
             gap: 8.0,
         }
     }

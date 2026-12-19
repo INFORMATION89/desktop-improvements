@@ -117,16 +117,17 @@ impl WindowKeeper {
         }
 
         let previous = self.last_frame.replace(frame);
+        let target = visible.inset(self.config.edge_margin);
 
         if self.config.preserve_maximized {
-            let deviation = frame.deviation(visible);
+            let deviation = frame.deviation(target);
 
             if self.maximized {
                 if deviation <= 0.5 {
                     return WindowDecision::Keep;
                 }
                 if deviation <= self.config.drift_tolerance {
-                    return WindowDecision::Snap { frame: visible };
+                    return WindowDecision::Snap { frame: target };
                 }
                 let changed = previous
                     .map(|last| frame.deviation(last))
@@ -134,14 +135,14 @@ impl WindowKeeper {
                 if deviation <= self.config.intentional_threshold
                     && changed <= self.config.intentional_threshold
                 {
-                    return WindowDecision::Snap { frame: visible };
+                    return WindowDecision::Snap { frame: target };
                 }
                 // A real move or resize: the user (or another tool) meant it.
                 self.maximized = false;
-            } else if self.looks_maximized(frame, visible) {
+            } else if self.looks_maximized(frame, target) {
                 self.maximized = true;
                 return if deviation > 0.5 {
-                    WindowDecision::Snap { frame: visible }
+                    WindowDecision::Snap { frame: target }
                 } else {
                     WindowDecision::Keep
                 };
@@ -152,8 +153,7 @@ impl WindowKeeper {
             return WindowDecision::Keep;
         }
 
-        let bounds = visible.inset(self.config.edge_margin);
-        let clamped = frame.clamped(bounds);
+        let clamped = frame.clamped(target);
         if clamped.deviation(frame) > 0.5 {
             WindowDecision::Clamp { frame: clamped }
         } else {
@@ -225,7 +225,22 @@ mod tests {
     }
 
     fn config() -> WindowConfig {
-        WindowConfig::default()
+        let mut config = WindowConfig::default();
+        config.edge_margin = 0.0;
+        config
+    }
+
+    #[test]
+    fn margin_is_respected_when_maximizing() {
+        let mut cfg = config();
+        cfg.edge_margin = 8.0;
+        let mut keeper = WindowKeeper::new(cfg);
+        let target = Rect::new(8.0, 33.0, 1424.0, 814.0);
+        assert_eq!(
+            keeper.observe(visible(), visible()),
+            WindowDecision::Snap { frame: target }
+        );
+        assert_eq!(keeper.observe(target, visible()), WindowDecision::Keep);
     }
 
     #[test]

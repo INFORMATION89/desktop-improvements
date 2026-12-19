@@ -45,6 +45,8 @@ final class WindowKeeperService: ObservableObject {
     private var keeperKey: String?
     private var axApps: [pid_t: AXUIElement] = [:]
     private var lastApplied: (frame: CGRect, at: UInt64)?
+    private var animationTimer: DispatchSourceTimer?
+    private var mouseUpMonitor: Any?
     private let startedAt = DispatchTime.now().uptimeNanoseconds
     private let mainDisplayHeight = CGDisplayBounds(CGMainDisplayID()).height
 
@@ -57,7 +59,7 @@ final class WindowKeeperService: ObservableObject {
 
     func apply(settings: WindowSettings) {
         self.settings = settings
-        let configJSON = encode(settings)
+        let configJSON = encode(effectiveSettings)
         if let keeper {
             configJSON.withCString { di_window_keeper_set_config(keeper, $0) }
         }
@@ -89,12 +91,27 @@ final class WindowKeeperService: ObservableObject {
         source.resume()
         timer = source
         running = true
+
+        // Apply the correction as soon as a drag ends, not on the next poll.
+        if mouseUpMonitor == nil {
+            mouseUpMonitor = NSEvent.addGlobalMonitorForEvents(
+                matching: [.leftMouseUp]
+            ) { [weak self] _ in
+                DispatchQueue.main.async { self?.tick() }
+            }
+        }
     }
 
     func stop() {
         timer?.cancel()
         timer = nil
         running = false
+        if let mouseUpMonitor {
+            NSEvent.removeMonitor(mouseUpMonitor)
+        }
+        mouseUpMonitor = nil
+        animationTimer?.cancel()
+        animationTimer = nil
     }
 
     /// One-shot grid layout for the frontmost app's windows.
@@ -141,7 +158,9 @@ final class WindowKeeperService: ObservableObject {
     // MARK: - Observation
 
     private func tick() {
-        guard settings.enabled, AXIsProcessTrusted() else { return }
+        guard settings.enabled, AXIsProcessTrusted(), animationTimer == nil else { return }
+        // Never fight an active drag or resize: wait for the drop.
+        guard NSEvent.pressedMouseButtons & 0x1 == 0 else { return }
         guard let app = NSWorkspace.shared.frontmostApplication,
               app.processIdentifier != ProcessInfo.processInfo.processIdentifier
         else { return }
@@ -158,7 +177,7 @@ final class WindowKeeperService: ObservableObject {
             if let keeper {
                 di_window_keeper_free(keeper)
             }
-            let configJSON = encode(settings)
+            let configJSON = encode(effectiveSettings)
             keeper = configJSON.withCString { di_window_keeper_new($0) }
             keeperKey = key
             lastApplied = nil
@@ -184,12 +203,79 @@ final class WindowKeeperService: ObservableObject {
               let target = decision.frame?.cgRect
         else { return }
 
-        apply(target, to: window)
         lastApplied = (target, now)
+        animate(to: target, window: window)
         corrections += 1
         lastAction = decision.decision == "snap"
             ? "Kept \(app.localizedName ?? "a window") maximized"
             : "Moved \(app.localizedName ?? "a window") on screen"
+    }
+
+    /// Short ease-out interpolation of the AX frame. macOS does not animate a
+    /// foreign window's frame for us, and Reduce Motion disables it entirely.
+    private func animate(to target: CGRect, window: AXUIElement) {
+        animationTimer?.cancel()
+        animationTimer = nil
+
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+              let start = frame(of: window),
+              start != target
+        else {
+            apply(target, to: window)
+            return
+        }
+
+        let steps = 10
+        var step = 0
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        timer.schedule(
+            deadline: .now() + .milliseconds(16),
+            repeating: .milliseconds(16),
+            leeway: .milliseconds(2)
+        )
+        timer.setEventHandler { [weak self] in
+            guard let self else { return }
+            // A new drag wins over the animation.
+            if NSEvent.pressedMouseButtons & 0x1 != 0 {
+                self.animationTimer?.cancel()
+                self.animationTimer = nil
+                return
+            }
+            step += 1
+            let progress = min(1.0, Double(step) / Double(steps))
+            let eased = CGFloat(1 - pow(1 - progress, 3))
+            let frame = CGRect(
+                x: start.minX + (target.minX - start.minX) * eased,
+                y: start.minY + (target.minY - start.minY) * eased,
+                width: start.width + (target.width - start.width) * eased,
+                height: start.height + (target.height - start.height) * eased
+            )
+            self.apply(frame, to: window)
+            if progress >= 1 {
+                self.animationTimer?.cancel()
+                self.animationTimer = nil
+            }
+        }
+        animationTimer = timer
+        timer.resume()
+    }
+
+    /// Apple's "Tiled windows have margins" preference. The exact margin size
+    /// is not public, so the Edge margin slider provides it.
+    private var systemTilingMarginsEnabled: Bool {
+        let value = CFPreferencesCopyAppValue(
+            "EnableTiledWindowMargins" as CFString,
+            "com.apple.WindowManager" as CFString
+        )
+        return (value as? NSNumber)?.boolValue ?? true
+    }
+
+    private var effectiveSettings: WindowSettings {
+        var effective = settings
+        if !systemTilingMarginsEnabled {
+            effective.edgeMargin = 0
+        }
+        return effective
     }
 
     // MARK: - Accessibility helpers

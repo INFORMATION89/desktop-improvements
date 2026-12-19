@@ -200,6 +200,11 @@ final class FocusService: ObservableObject {
             }
             let point = topLeftPoint(event.location)
             lastCursor = point
+            // Self-heal a missed Control key-up: never stay suppressed.
+            if controlHeld
+                && !CGEventSource.flagsState(.combinedSessionState).contains(.maskControl) {
+                setControlHeld(false)
+            }
             let hit = currentHit(at: point)
             lastHit = hit
             let action = callCore(move: true, hit: hit, point: point)

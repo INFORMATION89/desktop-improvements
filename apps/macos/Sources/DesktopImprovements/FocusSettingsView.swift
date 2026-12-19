@@ -24,25 +24,16 @@ struct FocusSettingsView: View {
         )
     }
 
-    private func lines(
-        _ keyPath: WritableKeyPath<FocusSettings, [String]>
-    ) -> Binding<String> {
+    private var ignoreTitles: Binding<String> {
         Binding(
-            get: {
-                app.config.focus[keyPath: keyPath].joined(separator: "\n")
-            },
+            get: { app.config.focus.ignoreTitles.joined(separator: "\n") },
             set: { value in
-                app.config.focus[keyPath: keyPath] = value
+                app.config.focus.ignoreTitles = value
                     .split(separator: "\n")
                     .map(String.init)
                     .filter { !$0.isEmpty }
             }
         )
-    }
-
-    private func statusText(_ text: String, ok: Bool) -> some View {
-        Text(text)
-            .foregroundStyle(ok ? Color.green : Color.orange)
     }
 
     private var warpEnabled: Binding<Bool> {
@@ -70,50 +61,6 @@ struct FocusSettingsView: View {
                 Toggle("Focus follows mouse", isOn: $app.config.focus.enabled)
             } footer: {
                 Text("Hover a window to bring it to the front.")
-            }
-
-            Section("Permissions") {
-                LabeledContent("Engine") {
-                    statusText(app.focus.running ? "Running" : "Stopped", ok: app.focus.running)
-                }
-                LabeledContent("Accessibility") {
-                    statusText(
-                        app.focus.trusted ? "Granted" : "Not granted",
-                        ok: app.focus.trusted
-                    )
-                }
-                LabeledContent("Input Monitoring") {
-                    statusText(
-                        app.focus.inputMonitoring ? "Granted" : "Not granted",
-                        ok: app.focus.inputMonitoring
-                    )
-                }
-                LabeledContent("Activations") {
-                    Text("\(app.focus.activations)")
-                        .monospacedDigit()
-                }
-
-                if let error = app.focus.lastError {
-                    Text(error)
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                }
-
-                HStack {
-                    if !app.focus.trusted {
-                        Button("Grant Accessibility…") {
-                            app.focus.requestAccessibility()
-                        }
-                    }
-                    if !app.focus.inputMonitoring {
-                        Button("Grant Input Monitoring…") {
-                            app.focus.requestInputMonitoring()
-                        }
-                    }
-                    Button("Refresh") {
-                        app.focus.refreshPermissions()
-                    }
-                }
             }
 
             Section {
@@ -185,16 +132,15 @@ struct FocusSettingsView: View {
             }
 
             Section {
-                TextField("One per line", text: lines(\.ignoreApps), axis: .vertical)
-                    .lineLimit(3...6)
+                AppAllowList(bundleIDs: $app.config.focus.ignoreApps)
             } header: {
                 Text("Ignored apps")
             } footer: {
-                Text("Bundle ids, app names or window titles. Globs such as com.apple.* are supported.")
+                Text("These apps never get raised or focused.")
             }
 
             Section {
-                TextField("One per line", text: lines(\.ignoreTitles), axis: .vertical)
+                TextField("One per line", text: ignoreTitles, axis: .vertical)
                     .lineLimit(2...5)
             } header: {
                 Text("Ignored window titles")
@@ -203,8 +149,7 @@ struct FocusSettingsView: View {
             }
 
             Section {
-                TextField("One per line", text: lines(\.stayFocusedBundleIds), axis: .vertical)
-                    .lineLimit(2...5)
+                AppAllowList(bundleIDs: $app.config.focus.stayFocusedBundleIds)
             } header: {
                 Text("Keep focus in these apps")
             } footer: {

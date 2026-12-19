@@ -3,8 +3,60 @@ import SwiftUI
 struct GeneralSettingsView: View {
     @EnvironmentObject private var app: AppState
 
+    private func statusText(_ text: String, ok: Bool) -> some View {
+        Text(text)
+            .foregroundStyle(ok ? Color.green : Color.orange)
+    }
+
     var body: some View {
         Form {
+            Section("Permissions") {
+                LabeledContent("Engine") {
+                    statusText(
+                        app.focus.running ? "Running" : "Stopped",
+                        ok: app.focus.running
+                    )
+                }
+                LabeledContent("Accessibility") {
+                    statusText(
+                        app.focus.trusted ? "Granted" : "Not granted",
+                        ok: app.focus.trusted
+                    )
+                }
+                LabeledContent("Input Monitoring") {
+                    statusText(
+                        app.focus.inputMonitoring ? "Granted" : "Not granted",
+                        ok: app.focus.inputMonitoring
+                    )
+                }
+                LabeledContent("Activations") {
+                    Text("\(app.focus.activations)")
+                        .monospacedDigit()
+                }
+
+                if let error = app.focus.lastError {
+                    Text(error)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
+
+                HStack {
+                    if !app.focus.trusted {
+                        Button("Grant Accessibility…") {
+                            app.focus.requestAccessibility()
+                        }
+                    }
+                    if !app.focus.inputMonitoring {
+                        Button("Grant Input Monitoring…") {
+                            app.focus.requestInputMonitoring()
+                        }
+                    }
+                    Button("Refresh") {
+                        app.focus.refreshPermissions()
+                    }
+                }
+            }
+
             Section("Startup") {
                 Toggle("Launch at login", isOn: $app.config.login.launchAtLogin)
                 LabeledContent("System status") {
@@ -42,6 +94,7 @@ struct GeneralSettingsView: View {
         .formStyle(.grouped)
         .onAppear {
             app.login.refresh()
+            app.focus.refreshPermissions()
         }
     }
 }

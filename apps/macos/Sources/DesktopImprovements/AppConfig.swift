@@ -60,6 +60,6 @@ struct WindowSettings: Codable, Equatable {
     var preserveMaximized = true
     var driftTolerance = 8.0
     var intentionalThreshold = 24.0
-    var edgeMargin = 0.0
+    var edgeMargin = 8.0
     var gap = 8.0
 }
