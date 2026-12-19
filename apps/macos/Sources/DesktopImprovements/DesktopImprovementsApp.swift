@@ -10,10 +10,13 @@ struct DesktopImprovementsApp: App {
             MenuBarView()
                 .environmentObject(app)
         }
-        Settings {
-            SettingsView()
-                .environmentObject(app)
-                .frame(minWidth: 680, minHeight: 520)
+        .commands {
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings…") {
+                    SettingsWindowController.shared.show(app: app)
+                }
+                .keyboardShortcut(",", modifiers: .command)
+            }
         }
     }
 

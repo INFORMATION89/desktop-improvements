@@ -501,16 +501,13 @@ final class FocusService: ObservableObject {
             return false
         }
 
-        guard settings.raiseWindow || settings.focusWindow else {
+        guard settings.raiseWindow else {
+            // macOS cannot focus a background window without bringing it
+            // forward, so Raise is the master switch.
             return true
         }
 
-        // Focusing a background window requires activating its app. Raise
-        // additionally orders every window of the app, so only use that
-        // option when Raise is on.
-        let options: NSApplication.ActivationOptions =
-            settings.raiseWindow ? [.activateAllWindows] : []
-        _ = application.activate(options: options)
+        _ = application.activate(options: [.activateAllWindows])
 
         let appElement = appElement(pid: window.pid)
         guard let windowElement = windowElement(app: appElement, matching: window) else {

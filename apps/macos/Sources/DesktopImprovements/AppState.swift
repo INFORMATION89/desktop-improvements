@@ -42,16 +42,6 @@ final class AppState: ObservableObject {
             }
             .store(in: &cancellables)
 
-        NotificationCenter.default
-            .publisher(for: NSWorkspace.didTerminateApplicationNotification)
-            .sink { [weak self] notification in
-                guard let running = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-                      running.bundleIdentifier == "com.apple.systempreferences"
-                else { return }
-                self?.frontSettingsWindow()
-            }
-            .store(in: &cancellables)
-
         // A slider drag changes the config many times per second; persist the
         // latest value once it settles, and flush on quit.
         NotificationCenter.default
@@ -106,14 +96,5 @@ final class AppState: ObservableObject {
             configError = nil
         }
         login.reconcile(desired: config.login.launchAtLogin)
-    }
-
-    /// When System Settings closes, the app that was frontmost before it may
-    /// not be us. Explicitly bring our Settings window back if it exists.
-    private func frontSettingsWindow() {
-        let windows = NSApp.windows.filter { $0.isVisible && $0.canBecomeMain }
-        guard !windows.isEmpty else { return }
-        NSApp.activate()
-        windows.forEach { $0.makeKeyAndOrderFront(nil) }
     }
 }

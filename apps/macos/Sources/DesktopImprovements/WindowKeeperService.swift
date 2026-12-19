@@ -225,13 +225,21 @@ final class WindowKeeperService: ObservableObject {
             return
         }
 
-        let steps = 10
+        // Same shape as Loop's window animation: 0.3 s ease-out cubic,
+        // stepped at the display refresh rate, rounded, and only writing
+        // frames that actually changed.
+        let duration: Double = 0.3
+        let refreshRate = max(60, NSScreen.main?.maximumFramesPerSecond ?? 60)
+        let intervalMs = max(8, Int((1000.0 / Double(refreshRate)).rounded()))
+        let steps = max(1, Int((duration * 1000.0) / Double(intervalMs)))
         var step = 0
+        var lastFrame = start
+
         let timer = DispatchSource.makeTimerSource(queue: .main)
         timer.schedule(
-            deadline: .now() + .milliseconds(16),
-            repeating: .milliseconds(16),
-            leeway: .milliseconds(2)
+            deadline: .now() + .milliseconds(intervalMs),
+            repeating: .milliseconds(intervalMs),
+            leeway: .milliseconds(1)
         )
         timer.setEventHandler { [weak self] in
             guard let self else { return }
@@ -245,13 +253,17 @@ final class WindowKeeperService: ObservableObject {
             let progress = min(1.0, Double(step) / Double(steps))
             let eased = CGFloat(1 - pow(1 - progress, 3))
             let frame = CGRect(
-                x: start.minX + (target.minX - start.minX) * eased,
-                y: start.minY + (target.minY - start.minY) * eased,
-                width: start.width + (target.width - start.width) * eased,
-                height: start.height + (target.height - start.height) * eased
+                x: (start.minX + (target.minX - start.minX) * eased).rounded(),
+                y: (start.minY + (target.minY - start.minY) * eased).rounded(),
+                width: (start.width + (target.width - start.width) * eased).rounded(),
+                height: (start.height + (target.height - start.height) * eased).rounded()
             )
-            self.apply(frame, to: window)
+            if frame.deviation(from: lastFrame) >= 1.0 {
+                self.apply(frame, to: window)
+                lastFrame = frame
+            }
             if progress >= 1 {
+                self.apply(target, to: window)
                 self.animationTimer?.cancel()
                 self.animationTimer = nil
             }
@@ -398,5 +410,16 @@ final class WindowKeeperService: ObservableObject {
               let text = String(data: data, encoding: .utf8)
         else { return "{}" }
         return text
+    }
+}
+
+private extension CGRect {
+    func deviation(from other: CGRect) -> CGFloat {
+        [
+            abs(minX - other.minX),
+            abs(minY - other.minY),
+            abs(width - other.width),
+            abs(height - other.height),
+        ].max() ?? 0
     }
 }

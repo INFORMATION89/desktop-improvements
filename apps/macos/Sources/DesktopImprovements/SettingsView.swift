@@ -51,16 +51,6 @@ struct SettingsView: View {
             }
             .onAppear {
                 selection = Pane(rawValue: storedPane) ?? .focus
-                bringWindowsForward()
-            }
-            .onReceive(
-                NotificationCenter.default.publisher(
-                    for: NSApplication.didBecomeActiveNotification
-                )
-            ) { _ in
-                // Returning from System Settings should not leave our window
-                // buried behind other apps.
-                bringWindowsForward()
             }
     }
 
@@ -72,15 +62,6 @@ struct SettingsView: View {
         case .emoji: EmojiSettingsView()
         case .general: GeneralSettingsView()
         case .layout: LayoutSettingsView()
-        }
-    }
-
-    private func bringWindowsForward() {
-        NSApp.activate()
-        DispatchQueue.main.async {
-            for window in NSApp.windows where window.isVisible && window.canBecomeMain {
-                window.makeKeyAndOrderFront(nil)
-            }
         }
     }
 }
