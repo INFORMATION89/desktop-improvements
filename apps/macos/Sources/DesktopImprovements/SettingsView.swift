@@ -15,7 +15,6 @@ struct SettingsView: View {
             GeneralSettingsView()
                 .tabItem { Label("General", systemImage: "gearshape") }
         }
-        .padding(12)
         .onChange(of: app.config) { _, _ in
             app.apply()
         }

@@ -388,7 +388,11 @@ final class FocusService: ObservableObject {
             return false
         }
 
-        if settings.focusWindow {
+        guard settings.raiseWindow || settings.focusWindow else {
+            return true
+        }
+
+        if settings.raiseWindow {
             _ = application.activate(options: [.activateAllWindows])
         }
 

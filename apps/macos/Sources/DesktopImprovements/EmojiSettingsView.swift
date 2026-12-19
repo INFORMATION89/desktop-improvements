@@ -10,11 +10,12 @@ struct EmojiSettingsView: View {
                 Toggle("Expand emoji shortcodes", isOn: $app.config.emoji.enabled)
                 Toggle("Expand ::symbols::", isOn: $app.config.emoji.symbols)
                 Toggle("Expand :::gifs::: (needs assets)", isOn: $app.config.emoji.gifs)
+            } footer: {
+                Text("Type :smile: in any app to expand it. Needs Accessibility and Input Monitoring.")
             }
 
             Section("Try it") {
                 TextField("Text", text: $sample)
-                    .textFieldStyle(.roundedBorder)
                 Text(
                     Core.expandEmoji(
                         sample,
@@ -24,12 +25,6 @@ struct EmojiSettingsView: View {
                 )
                 .textSelection(.enabled)
                 .font(.title3)
-            }
-
-            Section {
-                Text("Type :smile: in any app to expand it. Needs Accessibility and Input Monitoring.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

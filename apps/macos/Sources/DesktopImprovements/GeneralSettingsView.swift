@@ -7,9 +7,7 @@ struct GeneralSettingsView: View {
         Form {
             Section("Startup") {
                 Toggle("Launch at login", isOn: $app.config.login.launchAtLogin)
-                HStack {
-                    Text("System status")
-                    Spacer()
+                LabeledContent("System status") {
                     Text(app.login.status.label)
                         .foregroundStyle(.secondary)
                 }

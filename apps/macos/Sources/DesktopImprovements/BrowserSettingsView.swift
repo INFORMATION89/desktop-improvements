@@ -20,14 +20,15 @@ struct BrowserSettingsView: View {
                         Text(browser.name).tag(browser.bundleID)
                     }
                 }
+            } footer: {
+                Text("Used when no rule matches.")
             }
 
-            Section("Rules (first match wins)") {
+            Section {
                 ForEach($app.config.browser.rules) { $rule in
                     HStack {
                         TextField("github.com", text: $rule.pattern)
-                            .textFieldStyle(.roundedBorder)
-                        Picker("", selection: $rule.browser) {
+                        Picker("Browser", selection: $rule.browser) {
                             ForEach(app.browser.browsers) { browser in
                                 Text(browser.name).tag(browser.bundleID)
                             }
@@ -37,32 +38,38 @@ struct BrowserSettingsView: View {
                             }
                         }
                         .labelsHidden()
-                        .frame(width: 150)
                         Button(role: .destructive) {
                             app.config.browser.rules.removeAll { $0.id == rule.id }
                         } label: {
                             Image(systemName: "minus.circle")
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("Remove rule")
                     }
                 }
-                Button("Add rule") {
-                    app.config.browser.rules.append(
-                        BrowserRuleSettings(
-                            pattern: "",
-                            browser: app.browser.browsers.first?.bundleID ?? ""
+
+                HStack {
+                    Button("Add rule") {
+                        app.config.browser.rules.append(
+                            BrowserRuleSettings(
+                                pattern: "",
+                                browser: app.browser.browsers.first?.bundleID ?? ""
+                            )
                         )
-                    )
+                    }
+                    Button("Reload browsers") {
+                        app.browser.refresh()
+                    }
                 }
-                Button("Reload installed browsers") {
-                    app.browser.refresh()
-                }
+            } header: {
+                Text("Rules")
+            } footer: {
+                Text("First match wins. Patterns match the full URL or its host, with * and ? wildcards.")
             }
 
             Section("Test a URL") {
                 HStack {
                     TextField("https://example.com", text: $testURL)
-                        .textFieldStyle(.roundedBorder)
                     Button("Open") {
                         if let url = URL(string: testURL) {
                             app.browser.open(url: url, settings: app.config.browser)

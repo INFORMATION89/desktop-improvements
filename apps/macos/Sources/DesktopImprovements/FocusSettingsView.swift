@@ -6,29 +6,33 @@ struct FocusSettingsView: View {
     private var settle: Binding<Double> {
         Binding(
             get: { Double(app.config.focus.settleMs) },
-            set: { app.config.focus.settleMs = UInt64($0) }
+            set: { app.config.focus.settleMs = UInt64($0.rounded()) }
         )
     }
 
     private var delay: Binding<Double> {
         Binding(
             get: { Double(app.config.focus.delayMs) },
-            set: { app.config.focus.delayMs = UInt64($0) }
+            set: { app.config.focus.delayMs = UInt64($0.rounded()) }
         )
     }
 
     private var cooldown: Binding<Double> {
         Binding(
             get: { Double(app.config.focus.cooldownMs) },
-            set: { app.config.focus.cooldownMs = UInt64($0) }
+            set: { app.config.focus.cooldownMs = UInt64($0.rounded()) }
         )
     }
 
-    private var ignoreApps: Binding<String> {
+    private func lines(
+        _ keyPath: WritableKeyPath<FocusSettings, [String]>
+    ) -> Binding<String> {
         Binding(
-            get: { app.config.focus.ignoreApps.joined(separator: "\n") },
+            get: {
+                app.config.focus[keyPath: keyPath].joined(separator: "\n")
+            },
             set: { value in
-                app.config.focus.ignoreApps = value
+                app.config.focus[keyPath: keyPath] = value
                     .split(separator: "\n")
                     .map(String.init)
                     .filter { !$0.isEmpty }
@@ -36,56 +40,36 @@ struct FocusSettingsView: View {
         )
     }
 
-    private var ignoreTitles: Binding<String> {
-        Binding(
-            get: { app.config.focus.ignoreTitles.joined(separator: "\n") },
-            set: { value in
-                app.config.focus.ignoreTitles = value
-                    .split(separator: "\n")
-                    .map(String.init)
-                    .filter { !$0.isEmpty }
-            }
-        )
-    }
-
-    private var stayFocused: Binding<String> {
-        Binding(
-            get: { app.config.focus.stayFocusedBundleIds.joined(separator: "\n") },
-            set: { value in
-                app.config.focus.stayFocusedBundleIds = value
-                    .split(separator: "\n")
-                    .map(String.init)
-                    .filter { !$0.isEmpty }
-            }
-        )
+    private func statusText(_ text: String, ok: Bool) -> some View {
+        Text(text)
+            .foregroundStyle(ok ? Color.green : Color.orange)
     }
 
     var body: some View {
         Form {
             Section {
                 Toggle("Focus follows mouse", isOn: $app.config.focus.enabled)
+            } footer: {
+                Text("Hover a window to bring it to the front.")
+            }
 
-                HStack {
-                    Text("Engine")
-                    Spacer()
-                    Text(app.focus.running ? "Running" : "Stopped")
-                        .foregroundStyle(app.focus.running ? Color.green : Color.gray)
+            Section("Permissions") {
+                LabeledContent("Engine") {
+                    statusText(app.focus.running ? "Running" : "Stopped", ok: app.focus.running)
                 }
-                HStack {
-                    Text("Accessibility")
-                    Spacer()
-                    Text(app.focus.trusted ? "Granted" : "Not granted")
-                        .foregroundStyle(app.focus.trusted ? Color.green : Color.orange)
+                LabeledContent("Accessibility") {
+                    statusText(
+                        app.focus.trusted ? "Granted" : "Not granted",
+                        ok: app.focus.trusted
+                    )
                 }
-                HStack {
-                    Text("Input Monitoring")
-                    Spacer()
-                    Text(app.focus.inputMonitoring ? "Granted" : "Not granted")
-                        .foregroundStyle(app.focus.inputMonitoring ? Color.green : Color.orange)
+                LabeledContent("Input Monitoring") {
+                    statusText(
+                        app.focus.inputMonitoring ? "Granted" : "Not granted",
+                        ok: app.focus.inputMonitoring
+                    )
                 }
-                HStack {
-                    Text("Activations")
-                    Spacer()
+                LabeledContent("Activations") {
                     Text("\(app.focus.activations)")
                         .monospacedDigit()
                 }
@@ -97,67 +81,88 @@ struct FocusSettingsView: View {
                 }
 
                 HStack {
-                    Button("Grant Accessibility…") {
-                        app.focus.requestAccessibility()
+                    if !app.focus.trusted {
+                        Button("Grant Accessibility…") {
+                            app.focus.requestAccessibility()
+                        }
                     }
-                    Button("Grant Input Monitoring…") {
-                        app.focus.requestInputMonitoring()
+                    if !app.focus.inputMonitoring {
+                        Button("Grant Input Monitoring…") {
+                            app.focus.requestInputMonitoring()
+                        }
                     }
-                }
-                Button("Refresh permissions") {
-                    app.focus.refreshPermissions()
+                    Button("Refresh") {
+                        app.focus.refreshPermissions()
+                    }
                 }
             }
 
-            Section("Timing") {
+            Section {
                 LabeledContent("Settle time") {
                     HStack {
-                        Slider(value: settle, in: 0...100, step: 1)
+                        Slider(value: settle, in: 0...100)
                         Text("\(app.config.focus.settleMs) ms")
                             .monospacedDigit()
-                            .frame(width: 58, alignment: .trailing)
+                            .foregroundStyle(.secondary)
                     }
                 }
                 LabeledContent("Extra delay") {
                     HStack {
-                        Slider(value: delay, in: 0...300, step: 5)
+                        Slider(value: delay, in: 0...300)
                         Text("\(app.config.focus.delayMs) ms")
                             .monospacedDigit()
-                            .frame(width: 58, alignment: .trailing)
+                            .foregroundStyle(.secondary)
                     }
                 }
                 LabeledContent("Cooldown") {
                     HStack {
-                        Slider(value: cooldown, in: 0...1000, step: 20)
+                        Slider(value: cooldown, in: 0...1000)
                         Text("\(app.config.focus.cooldownMs) ms")
                             .monospacedDigit()
-                            .frame(width: 58, alignment: .trailing)
+                            .foregroundStyle(.secondary)
                     }
                 }
                 Toggle("Require the pointer to stop", isOn: $app.config.focus.requireMouseStop)
+            } header: {
+                Text("Timing")
+            } footer: {
+                Text("The engine is event-driven, so these are real delays, not a polling interval.")
             }
 
-            Section("Behaviour") {
+            Section {
                 Toggle("Raise the hovered window", isOn: $app.config.focus.raiseWindow)
                 Toggle("Focus the hovered window", isOn: $app.config.focus.focusWindow)
+            } header: {
+                Text("Behaviour")
+            } footer: {
+                Text("Focusing a window also brings it forward on macOS. Turn both off to only track the pointer.")
             }
 
-            Section("Ignore apps (one per line, globs allowed)") {
-                TextEditor(text: ignoreApps)
-                    .font(.system(.body, design: .monospaced))
-                    .frame(minHeight: 54)
+            Section {
+                TextField("One per line", text: lines(\.ignoreApps), axis: .vertical)
+                    .lineLimit(3...6)
+            } header: {
+                Text("Ignored apps")
+            } footer: {
+                Text("Bundle ids, app names or window titles. Globs such as com.apple.* are supported.")
             }
 
-            Section("Ignore window titles") {
-                TextEditor(text: ignoreTitles)
-                    .font(.system(.body, design: .monospaced))
-                    .frame(minHeight: 42)
+            Section {
+                TextField("One per line", text: lines(\.ignoreTitles), axis: .vertical)
+                    .lineLimit(2...5)
+            } header: {
+                Text("Ignored window titles")
+            } footer: {
+                Text("Applied to the title of the window under the pointer.")
             }
 
-            Section("Keep focus in these apps") {
-                TextEditor(text: stayFocused)
-                    .font(.system(.body, design: .monospaced))
-                    .frame(minHeight: 42)
+            Section {
+                TextField("One per line", text: lines(\.stayFocusedBundleIds), axis: .vertical)
+                    .lineLimit(2...5)
+            } header: {
+                Text("Keep focus in these apps")
+            } footer: {
+                Text("These apps keep focus even while another window is hovered.")
             }
         }
         .formStyle(.grouped)
