@@ -50,6 +50,7 @@ final class FocusService: ObservableObject {
     private var observers: [NSObjectProtocol] = []
     private var controlHeld = false
     private var spaceSuppressed = false
+    private var lastLoggedHit: UInt32?
 
     init() {
         state = di_focus_new(nil)
@@ -100,6 +101,7 @@ final class FocusService: ObservableObject {
     func start() {
         trusted = AXIsProcessTrusted()
         inputMonitoring = CGPreflightListenEventAccess()
+        Diagnostics.log("start ax=\(trusted) input=\(inputMonitoring) tap=\(eventTap != nil)")
         guard trusted else {
             running = false
             lastError = "Accessibility permission is required to raise and focus windows."
@@ -126,6 +128,7 @@ final class FocusService: ObservableObject {
         ) else {
             running = false
             lastError = "The pointer event tap could not be created. Grant Accessibility and Input Monitoring, then refresh."
+            Diagnostics.log("start.tap-failed ax=\(trusted) input=\(inputMonitoring)")
             return
         }
 
@@ -137,6 +140,7 @@ final class FocusService: ObservableObject {
         CGEvent.tapEnable(tap: tap, enable: true)
         running = true
         lastError = nil
+        Diagnostics.log("start.tap-ok")
     }
 
     func stop() {
@@ -207,6 +211,12 @@ final class FocusService: ObservableObject {
             }
             let hit = currentHit(at: point)
             lastHit = hit
+            if hit?.windowId != lastLoggedHit {
+                lastLoggedHit = hit?.windowId
+                Diagnostics.log(
+                    "hit \(hit?.bundleId ?? "none") id=\(hit?.windowId ?? 0) title=\(hit?.title ?? "")"
+                )
+            }
             let action = callCore(move: true, hit: hit, point: point)
             handle(action: action)
         case .leftMouseDown:
@@ -241,6 +251,7 @@ final class FocusService: ObservableObject {
 
     private func setControlHeld(_ held: Bool) {
         controlHeld = held
+        Diagnostics.log("control-held \(held)")
         updateSuppression()
         if !held && !spaceSuppressed, let lastHit {
             _ = callCore(move: false, hit: lastHit, point: lastCursor)
@@ -251,6 +262,7 @@ final class FocusService: ObservableObject {
     private func handleSpaceChange() {
         spaceSuppressed = true
         lastHit = nil
+        Diagnostics.log("space-changed")
         updateSuppression()
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(250)) { [weak self] in
             self?.spaceSuppressed = false
@@ -280,6 +292,7 @@ final class FocusService: ObservableObject {
             retryNotBefore = 0
             currentFocused = window
             activations += 1
+            Diagnostics.log("activate.ok \(window.bundleId) id=\(window.windowId) raise=\(settings.raiseWindow) focus=\(settings.focusWindow)")
             warpPointer(into: lastHitFrame)
         } else {
             // Put the engine back where it was so a later tick can retry,
@@ -484,6 +497,7 @@ final class FocusService: ObservableObject {
         guard let application = NSRunningApplication(processIdentifier: window.pid) else {
             axApps.removeValue(forKey: window.pid)
             axWindows.removeValue(forKey: window.pid)
+            Diagnostics.log("activate.missing-app pid=\(window.pid)")
             return false
         }
 
@@ -491,14 +505,18 @@ final class FocusService: ObservableObject {
             return true
         }
 
-        if settings.raiseWindow {
-            _ = application.activate(options: [.activateAllWindows])
-        }
+        // Focusing a background window requires activating its app. Raise
+        // additionally orders every window of the app, so only use that
+        // option when Raise is on.
+        let options: NSApplication.ActivationOptions =
+            settings.raiseWindow ? [.activateAllWindows] : []
+        _ = application.activate(options: options)
 
         let appElement = appElement(pid: window.pid)
         guard let windowElement = windowElement(app: appElement, matching: window) else {
             // Some apps expose no AX windows. App-level activation can still
             // bring them forward, so don't treat that as a hard failure.
+            Diagnostics.log("activate.no-ax-window \(window.bundleId) id=\(window.windowId)")
             return !settings.focusWindow || application.isActive
         }
 

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct GeneralSettingsView: View {
@@ -54,6 +55,9 @@ struct GeneralSettingsView: View {
                     Button("Refresh") {
                         app.focus.refreshPermissions()
                     }
+                }
+                Button("Open diagnostics log") {
+                    NSWorkspace.shared.activateFileViewerSelecting([Diagnostics.logURL])
                 }
             }
 
