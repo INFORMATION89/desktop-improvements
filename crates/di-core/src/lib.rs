@@ -17,5 +17,6 @@ pub mod emoji;
 pub mod focus;
 pub mod login;
 pub mod matcher;
+pub mod window;
 
 pub use config::Config;

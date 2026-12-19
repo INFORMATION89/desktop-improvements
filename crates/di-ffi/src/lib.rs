@@ -8,10 +8,11 @@
 //! `apps/macos/Sources/DICore/include/DICore.h`; keep the two in sync.
 
 use di_core::browser::{route, BrowserRule};
-use di_core::config::{Config, FocusConfig};
+use di_core::config::{Config, FocusConfig, WindowConfig};
 use di_core::emoji::{expand, EmojiOptions};
 use di_core::focus::{FocusAction, FocusState, Point, WindowInfo};
 use di_core::login::{plan, LoginStatus};
+use di_core::window::{arrange, Rect, WindowDecision, WindowKeeper};
 use serde_json::json;
 use std::ffi::{c_char, CStr, CString};
 use std::path::PathBuf;
@@ -247,6 +248,79 @@ pub extern "C" fn di_browser_route(
     let default = input(default_browser);
     let target = route(&url, &rules, default.as_deref());
     output(serde_json::to_string(&target).unwrap_or_else(|_| "null".into()))
+}
+
+// ---------------------------------------------------------------------------
+// Window keeper (macOS)
+// ---------------------------------------------------------------------------
+
+pub struct DiWindowKeeper {
+    inner: WindowKeeper,
+}
+
+#[no_mangle]
+pub extern "C" fn di_window_keeper_new(config_json: *const c_char) -> *mut DiWindowKeeper {
+    let config = input(config_json)
+        .and_then(|text| serde_json::from_str::<WindowConfig>(&text).ok())
+        .unwrap_or_default();
+    Box::into_raw(Box::new(DiWindowKeeper {
+        inner: WindowKeeper::new(config),
+    }))
+}
+
+#[no_mangle]
+pub extern "C" fn di_window_keeper_free(state: *mut DiWindowKeeper) {
+    if !state.is_null() {
+        unsafe { drop(Box::from_raw(state)) };
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn di_window_keeper_set_config(
+    state: *mut DiWindowKeeper,
+    config_json: *const c_char,
+) {
+    let config = input(config_json)
+        .and_then(|text| serde_json::from_str::<WindowConfig>(&text).ok())
+        .unwrap_or_default();
+    if let Some(state) = unsafe { state.as_mut() } {
+        state.inner.set_config(config);
+    }
+}
+
+/// Returns `{"decision":"keep"}`, `{"decision":"snap","frame":{…}}` or
+/// `{"decision":"clamp","frame":{…}}`.
+#[no_mangle]
+pub extern "C" fn di_window_keeper_observe(
+    state: *mut DiWindowKeeper,
+    frame_json: *const c_char,
+    visible_json: *const c_char,
+) -> *mut c_char {
+    let frame = input(frame_json).and_then(|text| serde_json::from_str::<Rect>(&text).ok());
+    let visible = input(visible_json).and_then(|text| serde_json::from_str::<Rect>(&text).ok());
+    let decision = match (unsafe { state.as_mut() }, frame, visible) {
+        (Some(state), Some(frame), Some(visible)) => state.inner.observe(frame, visible),
+        _ => WindowDecision::Keep,
+    };
+    output(serde_json::to_string(&decision).unwrap_or_else(|_| "{\"decision\":\"keep\"}".into()))
+}
+
+/// Grid layout: returns a `Rect` array in the same order as `frames_json`.
+#[no_mangle]
+pub extern "C" fn di_window_arrange(
+    frames_json: *const c_char,
+    bounds_json: *const c_char,
+    gap: f64,
+) -> *mut c_char {
+    let frames: Vec<Rect> = input(frames_json)
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+    let bounds = input(bounds_json).and_then(|text| serde_json::from_str::<Rect>(&text).ok());
+    let arranged = match bounds {
+        Some(bounds) => arrange(&frames, bounds, gap.max(0.0)),
+        None => Vec::new(),
+    };
+    output(serde_json::to_string(&arranged).unwrap_or_else(|_| "[]".into()))
 }
 
 // ---------------------------------------------------------------------------

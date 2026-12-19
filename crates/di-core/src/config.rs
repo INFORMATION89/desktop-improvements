@@ -20,6 +20,7 @@ pub struct Config {
     pub browser: BrowserConfig,
     pub emoji: EmojiConfig,
     pub login: LoginConfig,
+    pub window: WindowConfig,
 }
 
 impl Default for Config {
@@ -29,6 +30,7 @@ impl Default for Config {
             browser: BrowserConfig::default(),
             emoji: EmojiConfig::default(),
             login: LoginConfig::default(),
+            window: WindowConfig::default(),
         }
     }
 }
@@ -143,6 +145,39 @@ impl Default for EmojiConfig {
 #[serde(default)]
 pub struct LoginConfig {
     pub launch_at_login: bool,
+}
+
+/// macOS Window Keeper settings.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WindowConfig {
+    pub enabled: bool,
+    /// Pull windows back inside the screen's visible frame.
+    pub keep_on_screen: bool,
+    /// Snap a maximized window back when it drifts by a few points.
+    pub preserve_maximized: bool,
+    /// Drift below this many points is treated as accidental.
+    pub drift_tolerance: f64,
+    /// A change above this many points counts as intentional.
+    pub intentional_threshold: f64,
+    /// Extra margin inside the visible frame.
+    pub edge_margin: f64,
+    /// Gap between windows when arranging.
+    pub gap: f64,
+}
+
+impl Default for WindowConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            keep_on_screen: true,
+            preserve_maximized: true,
+            drift_tolerance: 8.0,
+            intentional_threshold: 24.0,
+            edge_margin: 0.0,
+            gap: 8.0,
+        }
+    }
 }
 
 #[derive(Debug)]

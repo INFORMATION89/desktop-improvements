@@ -8,6 +8,7 @@ struct AppConfig: Codable, Equatable {
     var browser = BrowserSettings()
     var emoji = EmojiSettings()
     var login = LoginSettings()
+    var window = WindowSettings()
 }
 
 struct FocusSettings: Codable, Equatable {
@@ -50,4 +51,15 @@ struct EmojiSettings: Codable, Equatable {
 
 struct LoginSettings: Codable, Equatable {
     var launchAtLogin = false
+}
+
+/// Mirrors `di_core::config::WindowConfig` (macOS Window Keeper).
+struct WindowSettings: Codable, Equatable {
+    var enabled = false
+    var keepOnScreen = true
+    var preserveMaximized = true
+    var driftTolerance = 8.0
+    var intentionalThreshold = 24.0
+    var edgeMargin = 0.0
+    var gap = 8.0
 }

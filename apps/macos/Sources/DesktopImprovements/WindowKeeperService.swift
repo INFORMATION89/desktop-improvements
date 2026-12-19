@@ -1,0 +1,316 @@
+import AppKit
+import ApplicationServices
+import Combine
+import CoreGraphics
+import DICore
+import Foundation
+
+/// Rectangle in AX (top-left origin) coordinates.
+struct AXRectPayload: Codable, Equatable {
+    var x: Double
+    var y: Double
+    var width: Double
+    var height: Double
+
+    init(_ rect: CGRect) {
+        x = rect.origin.x
+        y = rect.origin.y
+        width = rect.width
+        height = rect.height
+    }
+
+    var cgRect: CGRect {
+        CGRect(x: x, y: y, width: width, height: height)
+    }
+}
+
+private struct WindowDecisionPayload: Decodable {
+    let decision: String
+    let frame: AXRectPayload?
+}
+
+/// Subtle window keeper: preserves maximized windows, keeps the frontmost
+/// window inside the screen, and can arrange an app's windows in a grid.
+///
+/// Decisions come from the tested Rust geometry (`di_window_keeper_*`); this
+/// class only enumerates windows with Accessibility and applies frames.
+final class WindowKeeperService: ObservableObject {
+    @Published private(set) var running = false
+    @Published private(set) var corrections = 0
+    @Published private(set) var lastAction: String?
+
+    private var timer: DispatchSourceTimer?
+    private var settings = WindowSettings()
+    private var keeper: OpaquePointer?
+    private var keeperKey: String?
+    private var axApps: [pid_t: AXUIElement] = [:]
+    private var lastApplied: (frame: CGRect, at: UInt64)?
+    private let startedAt = DispatchTime.now().uptimeNanoseconds
+    private let mainDisplayHeight = CGDisplayBounds(CGMainDisplayID()).height
+
+    deinit {
+        stop()
+        if let keeper {
+            di_window_keeper_free(keeper)
+        }
+    }
+
+    func apply(settings: WindowSettings) {
+        self.settings = settings
+        let configJSON = encode(settings)
+        if let keeper {
+            configJSON.withCString { di_window_keeper_set_config(keeper, $0) }
+        }
+        if settings.enabled {
+            start()
+        } else {
+            stop()
+        }
+    }
+
+    func start() {
+        guard AXIsProcessTrusted() else {
+            lastAction = "Accessibility permission is required."
+            return
+        }
+        guard timer == nil else {
+            running = true
+            return
+        }
+        let source = DispatchSource.makeTimerSource(queue: .main)
+        source.schedule(
+            deadline: .now() + .milliseconds(250),
+            repeating: .milliseconds(250),
+            leeway: .milliseconds(50)
+        )
+        source.setEventHandler { [weak self] in
+            self?.tick()
+        }
+        source.resume()
+        timer = source
+        running = true
+    }
+
+    func stop() {
+        timer?.cancel()
+        timer = nil
+        running = false
+    }
+
+    /// One-shot grid layout for the frontmost app's windows.
+    func arrangeWindows() {
+        guard AXIsProcessTrusted() else {
+            lastAction = "Accessibility permission is required."
+            return
+        }
+        guard let app = NSWorkspace.shared.frontmostApplication,
+              app.processIdentifier != ProcessInfo.processInfo.processIdentifier
+        else {
+            lastAction = "Open another app first."
+            return
+        }
+
+        let windows = windowElements(of: appElement(pid: app.processIdentifier))
+            .filter { isStandard($0) && !isMinimized($0) }
+        let frames = windows.compactMap { frame(of: $0) }
+        guard windows.count >= 2, frames.count == windows.count else {
+            lastAction = "Not enough windows to arrange."
+            return
+        }
+
+        let visible = visibleAXFrame(for: frames[0])
+        let framesJSON = encode(frames.map(AXRectPayload.init))
+        let boundsJSON = encode(AXRectPayload(visible))
+        let raw = framesJSON.withCString { framesPointer in
+            boundsJSON.withCString { boundsPointer in
+                takeString(di_window_arrange(framesPointer, boundsPointer, settings.gap))
+            }
+        }
+        guard let data = raw.data(using: .utf8),
+              let arranged = try? Core.decoder.decode([AXRectPayload].self, from: data),
+              arranged.count == windows.count
+        else { return }
+
+        for (window, rect) in zip(windows, arranged) {
+            apply(rect.cgRect, to: window)
+        }
+        corrections += windows.count
+        lastAction = "Arranged \(windows.count) windows of \(app.localizedName ?? "the app")."
+    }
+
+    // MARK: - Observation
+
+    private func tick() {
+        guard settings.enabled, AXIsProcessTrusted() else { return }
+        guard let app = NSWorkspace.shared.frontmostApplication,
+              app.processIdentifier != ProcessInfo.processInfo.processIdentifier
+        else { return }
+
+        let appElement = appElement(pid: app.processIdentifier)
+        guard let window = focusedWindow(of: appElement),
+              isStandard(window),
+              let frame = frame(of: window)
+        else { return }
+
+        let identifier = axWindowID(of: window).map(String.init) ?? "0"
+        let key = "\(app.processIdentifier)-\(identifier)"
+        if key != keeperKey {
+            if let keeper {
+                di_window_keeper_free(keeper)
+            }
+            let configJSON = encode(settings)
+            keeper = configJSON.withCString { di_window_keeper_new($0) }
+            keeperKey = key
+            lastApplied = nil
+        }
+        guard let keeper else { return }
+
+        let now = nowMs()
+        if let applied = lastApplied, now &- applied.at < 400 {
+            return
+        }
+
+        let visible = visibleAXFrame(for: frame)
+        let frameJSON = encode(AXRectPayload(frame))
+        let visibleJSON = encode(AXRectPayload(visible))
+        let raw = frameJSON.withCString { framePointer in
+            visibleJSON.withCString { visiblePointer in
+                takeString(di_window_keeper_observe(keeper, framePointer, visiblePointer))
+            }
+        }
+        guard let data = raw.data(using: .utf8),
+              let decision = try? Core.decoder.decode(WindowDecisionPayload.self, from: data),
+              decision.decision != "keep",
+              let target = decision.frame?.cgRect
+        else { return }
+
+        apply(target, to: window)
+        lastApplied = (target, now)
+        corrections += 1
+        lastAction = decision.decision == "snap"
+            ? "Kept \(app.localizedName ?? "a window") maximized"
+            : "Moved \(app.localizedName ?? "a window") on screen"
+    }
+
+    // MARK: - Accessibility helpers
+
+    private func appElement(pid: pid_t) -> AXUIElement {
+        if let cached = axApps[pid] {
+            return cached
+        }
+        let element = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(element, 0.25)
+        axApps[pid] = element
+        return element
+    }
+
+    private func focusedWindow(of app: AXUIElement) -> AXUIElement? {
+        for attribute in [kAXFocusedWindowAttribute, kAXMainWindowAttribute] {
+            var value: CFTypeRef?
+            if AXUIElementCopyAttributeValue(app, attribute as CFString, &value) == .success,
+               let value {
+                return (value as! AXUIElement)
+            }
+        }
+        return nil
+    }
+
+    private func windowElements(of app: AXUIElement) -> [AXUIElement] {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(
+            app, kAXWindowsAttribute as CFString, &value
+        ) == .success else { return [] }
+        return value as? [AXUIElement] ?? []
+    }
+
+    private func isStandard(_ window: AXUIElement) -> Bool {
+        var roleValue: CFTypeRef?
+        AXUIElementCopyAttributeValue(window, kAXRoleAttribute as CFString, &roleValue)
+        guard (roleValue as? String) == "AXWindow" else { return false }
+
+        var subroleValue: CFTypeRef?
+        AXUIElementCopyAttributeValue(window, kAXSubroleAttribute as CFString, &subroleValue)
+        guard (subroleValue as? String) == "AXStandardWindow" else { return false }
+
+        var fullScreenValue: CFTypeRef?
+        // AXFullScreen is a documented AX attribute without a C constant on
+        // every SDK.
+        if AXUIElementCopyAttributeValue(
+            window, "AXFullScreen" as CFString, &fullScreenValue
+        ) == .success, let fullScreen = fullScreenValue as? Bool, fullScreen {
+            return false
+        }
+        return true
+    }
+
+    private func isMinimized(_ window: AXUIElement) -> Bool {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(
+            window, kAXMinimizedAttribute as CFString, &value
+        ) == .success else { return false }
+        return value as? Bool ?? false
+    }
+
+    private func frame(of window: AXUIElement) -> CGRect? {
+        var positionValue: CFTypeRef?
+        var sizeValue: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(
+            window, kAXPositionAttribute as CFString, &positionValue
+        ) == .success,
+            AXUIElementCopyAttributeValue(
+                window, kAXSizeAttribute as CFString, &sizeValue
+            ) == .success,
+            let positionValue, let sizeValue
+        else { return nil }
+
+        var point = CGPoint.zero
+        var size = CGSize.zero
+        guard AXValueGetValue(positionValue as! AXValue, .cgPoint, &point),
+              AXValueGetValue(sizeValue as! AXValue, .cgSize, &size)
+        else { return nil }
+        return CGRect(origin: point, size: size)
+    }
+
+    private func apply(_ frame: CGRect, to window: AXUIElement) {
+        var point = frame.origin
+        var size = frame.size
+        if let position = AXValueCreate(.cgPoint, &point) {
+            AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, position)
+        }
+        if let sizeValue = AXValueCreate(.cgSize, &size) {
+            AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, sizeValue)
+        }
+    }
+
+    /// Convert the Cocoa visible frame (bottom-left origin) into AX coordinates
+    /// (top-left origin) for the screen containing the window.
+    private func visibleAXFrame(for axFrame: CGRect) -> CGRect {
+        let cocoa = CGRect(
+            x: axFrame.minX,
+            y: mainDisplayHeight - axFrame.maxY,
+            width: axFrame.width,
+            height: axFrame.height
+        )
+        let screen = NSScreen.screens.first { $0.frame.intersects(cocoa) } ?? NSScreen.main
+        guard let visible = screen?.visibleFrame else { return axFrame }
+        return CGRect(
+            x: visible.minX,
+            y: mainDisplayHeight - visible.maxY,
+            width: visible.width,
+            height: visible.height
+        )
+    }
+
+    // MARK: - Utilities
+
+    private func nowMs() -> UInt64 {
+        (DispatchTime.now().uptimeNanoseconds - startedAt) / 1_000_000
+    }
+
+    private func encode<T: Encodable>(_ value: T) -> String {
+        guard let data = try? Core.encoder.encode(value),
+              let text = String(data: data, encoding: .utf8)
+        else { return "{}" }
+        return text
+    }
+}

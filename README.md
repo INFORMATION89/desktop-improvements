@@ -29,6 +29,23 @@ the shell to sleep until the next deadline. AX window lists are cached per
 process and matched by `CGWindowID` when possible. See
 [docs/AUTORAISE-FIXES.md](docs/AUTORAISE-FIXES.md).
 
+## Window Keeper (macOS, experimental)
+
+A subtle window manager that lives in the same menu bar app:
+
+- **Keeps maximized windows maximized** – a few points of accidental drift snap
+  back; an intentional resize or move is respected.
+- **Keeps the frontmost window on screen** – never under the Dock or past a
+  screen edge, using `NSScreen.visibleFrame`.
+- **Arranges the front app's windows** in a grid on the current screen.
+- **Optional cursor centering** on the focused window.
+
+It observes only the frontmost window (250 ms), skips full-screen windows,
+sheets and panels, and cannot coordinate with other window managers such as
+Loop or Raycast – avoid enabling it while those are doing automatic layout.
+The geometry decisions live in Rust (`crates/di-core/src/window.rs`) and are
+unit-tested; the Accessibility work stays in Swift.
+
 ## Architecture
 
 ```
@@ -140,6 +157,14 @@ symbols = true
 
 [login]
 launch_at_login = true
+
+[window]
+enabled = false
+keep_on_screen = true
+preserve_maximized = true
+drift_tolerance = 8
+intentional_threshold = 24
+gap = 8
 ```
 
 ## Permissions

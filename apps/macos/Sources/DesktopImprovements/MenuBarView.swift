@@ -26,6 +26,33 @@ struct MenuBarView: View {
                 }
             )
         )
+        Menu("Window Keeper") {
+            Toggle(
+                "Keep windows tidy",
+                isOn: Binding(
+                    get: { app.config.window.enabled },
+                    set: {
+                        app.config.window.enabled = $0
+                        app.apply()
+                    }
+                )
+            )
+            Toggle(
+                "Center cursor on focus",
+                isOn: Binding(
+                    get: { app.config.focus.warpX == 0.5 && app.config.focus.warpY == 0.5 },
+                    set: { enabled in
+                        app.config.focus.warpX = enabled ? 0.5 : 0
+                        app.config.focus.warpY = enabled ? 0.5 : 0
+                        app.apply()
+                    }
+                )
+            )
+            Divider()
+            Button("Arrange front app windows") {
+                app.windowKeeper.arrangeWindows()
+            }
+        }
         Divider()
         Button("Route Clipboard URL") {
             routeClipboardURL()

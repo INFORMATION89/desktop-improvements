@@ -20,17 +20,6 @@ private struct FocusActionPayload: Decodable {
     let reason: String?
 }
 
-private typealias AXGetWindowFunction = @convention(c) (
-    AXUIElement, UnsafeMutablePointer<CGWindowID>
-) -> AXError
-
-private let axGetWindow: AXGetWindowFunction? = {
-    guard let handle = dlopen(nil, RTLD_NOW),
-          let symbol = dlsym(handle, "_AXUIElementGetWindow")
-    else { return nil }
-    return unsafeBitCast(symbol, to: AXGetWindowFunction.self)
-}()
-
 /// Event-driven replacement for AutoRaise's polling loop.
 ///
 /// A listen-only event tap sees pointer movement immediately, the Rust engine
@@ -559,7 +548,7 @@ final class FocusService: ObservableObject {
         }) {
             return match
         }
-        if let match = list.first(where: { windowID(of: $0) == window.windowId }) {
+        if let match = list.first(where: { axWindowID(of: $0) == window.windowId }) {
             return match
         }
         return list.first
@@ -571,12 +560,6 @@ final class FocusService: ObservableObject {
             element, kAXTitleAttribute as CFString, &value
         ) == .success else { return "" }
         return value as? String ?? ""
-    }
-
-    private func windowID(of element: AXUIElement) -> CGWindowID? {
-        guard let axGetWindow else { return nil }
-        var identifier: CGWindowID = 0
-        return axGetWindow(element, &identifier) == .success ? identifier : nil
     }
 }
 
