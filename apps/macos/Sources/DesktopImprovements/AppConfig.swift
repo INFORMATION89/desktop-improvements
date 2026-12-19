@@ -12,9 +12,9 @@ struct AppConfig: Codable, Equatable {
 
 struct FocusSettings: Codable, Equatable {
     var enabled = true
-    var delayMs = 0
-    var settleMs = 16
-    var cooldownMs = 120
+    var delayMs: UInt64 = 0
+    var settleMs: UInt64 = 16
+    var cooldownMs: UInt64 = 120
     var requireMouseStop = true
     var mouseDelta = 0.0
     var ignoreApps: [String] = []
