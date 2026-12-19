@@ -34,7 +34,7 @@ struct SettingsView: View {
     @AppStorage("settings.selectedPane") private var storedPane = Pane.focus.rawValue
 
     var body: some View {
-        split
+        layout
             .onChange(of: app.config) { _, _ in
                 app.apply()
             }
@@ -58,15 +58,6 @@ struct SettingsView: View {
             }
     }
 
-    @ViewBuilder
-    private var split: some View {
-        if #available(macOS 15.0, *) {
-            layout.containerBackground(.ultraThinMaterial, for: .window)
-        } else {
-            layout.glassWindowBackground()
-        }
-    }
-
     private var layout: some View {
         NavigationSplitView {
             List(selection: $selection) {
@@ -80,6 +71,9 @@ struct SettingsView: View {
         } detail: {
             detail
                 .frame(minWidth: 480, minHeight: 440)
+                // Opaque content: materials belong to the sidebar, not to the
+                // whole settings window (HIG).
+                .background(Color(nsColor: .windowBackgroundColor))
         }
         .navigationTitle("Desktop Improvements")
     }

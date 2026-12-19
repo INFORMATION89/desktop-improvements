@@ -28,6 +28,5 @@ struct EmojiSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
     }
 }

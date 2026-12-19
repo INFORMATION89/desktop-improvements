@@ -212,7 +212,6 @@ struct FocusSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
         .onAppear {
             app.focus.refreshPermissions()
             if app.config.focus.enabled {

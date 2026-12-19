@@ -112,6 +112,5 @@ struct BrowserSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
     }
 }

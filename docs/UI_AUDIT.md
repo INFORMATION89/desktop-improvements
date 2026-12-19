@@ -20,7 +20,7 @@ The interface uses only native SwiftUI controls: `TabView`, `Form`,
 | "Grant…" buttons stayed visible after granting | Hidden once the permission is granted |
 | `HStack` + `Spacer` status rows | `LabeledContent` |
 | Parenthetical explanations in headers | Section footers |
-| Opaque window background | `.ultraThinMaterial` window background (macOS 15+) with a behind-window `NSVisualEffectView` fallback |
+| Opaque window background | Opaque content area; the sidebar keeps the system's native vibrant material. Full-window glass was removed because it hurt contrast and is not the HIG pattern |
 | Settings window buried after closing System Settings | Re-fronted when the app becomes active |
 | Linked binary recorded `sdk 14.0` | Explicit `-platform_version … 26.5`, so macOS applies the current design |
 
