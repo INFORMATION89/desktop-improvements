@@ -12,6 +12,29 @@ let rustLibraryDirectory = repositoryRoot
     .appendingPathComponent("target/release")
     .path
 
+// SwiftPM records the deployment target as the SDK version unless the linker
+// is told otherwise, which makes macOS treat the app as a legacy build (no
+// Liquid Glass). When SDKROOT is set, pass the real SDK version explicitly.
+let sdkVersion: String? = {
+    guard let root = ProcessInfo.processInfo.environment["SDKROOT"] else { return nil }
+    let name = URL(fileURLWithPath: root).lastPathComponent
+    guard name.hasPrefix("MacOSX"), name.hasSuffix(".sdk") else { return nil }
+    let version = name.dropFirst("MacOSX".count).dropLast(".sdk".count)
+    return version.isEmpty ? nil : String(version)
+}()
+
+var appLinkerSettings: [LinkerSetting] = [
+    .unsafeFlags(["-L", rustLibraryDirectory, "-ldesktop_improvements"])
+]
+if let sdkVersion {
+    appLinkerSettings.append(.unsafeFlags([
+        "-Xlinker", "-platform_version",
+        "-Xlinker", "macos",
+        "-Xlinker", "14.0",
+        "-Xlinker", sdkVersion,
+    ]))
+}
+
 let package = Package(
     name: "DesktopImprovements",
     platforms: [.macOS(.v14)],
@@ -28,9 +51,7 @@ let package = Package(
             name: "DesktopImprovements",
             dependencies: ["DICore"],
             path: "Sources/DesktopImprovements",
-            linkerSettings: [
-                .unsafeFlags(["-L", rustLibraryDirectory, "-ldesktop_improvements"])
-            ]
+            linkerSettings: appLinkerSettings
         ),
     ]
 )

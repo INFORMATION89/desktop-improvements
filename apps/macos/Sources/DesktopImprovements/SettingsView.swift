@@ -5,6 +5,34 @@ struct SettingsView: View {
     @EnvironmentObject private var app: AppState
 
     var body: some View {
+        tabs
+            .onChange(of: app.config) { _, _ in
+                app.apply()
+            }
+            .onAppear {
+                bringWindowsForward()
+            }
+            .onReceive(
+                NotificationCenter.default.publisher(
+                    for: NSApplication.didBecomeActiveNotification
+                )
+            ) { _ in
+                // Returning from System Settings should not leave our window
+                // buried behind other apps.
+                bringWindowsForward()
+            }
+    }
+
+    @ViewBuilder
+    private var tabs: some View {
+        if #available(macOS 15.0, *) {
+            tabView.containerBackground(.ultraThinMaterial, for: .window)
+        } else {
+            tabView.glassWindowBackground()
+        }
+    }
+
+    private var tabView: some View {
         TabView {
             FocusSettingsView()
                 .tabItem { Label("Focus", systemImage: "cursorarrow.motionlines") }
@@ -15,17 +43,13 @@ struct SettingsView: View {
             GeneralSettingsView()
                 .tabItem { Label("General", systemImage: "gearshape") }
         }
-        .onChange(of: app.config) { _, _ in
-            app.apply()
-        }
-        .onAppear {
-            // Accessory (menu-bar) apps are not active by default, so a newly
-            // created Settings window can stay hidden behind other apps.
-            NSApp.activate()
-            DispatchQueue.main.async {
-                for window in NSApp.windows where window.isVisible && window.canBecomeMain {
-                    window.makeKeyAndOrderFront(nil)
-                }
+    }
+
+    private func bringWindowsForward() {
+        NSApp.activate()
+        DispatchQueue.main.async {
+            for window in NSApp.windows where window.isVisible && window.canBecomeMain {
+                window.makeKeyAndOrderFront(nil)
             }
         }
     }
