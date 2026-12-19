@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import Carbon
 import Combine
 import CoreGraphics
 import DICore
@@ -57,6 +58,8 @@ final class FocusService: ObservableObject {
     private var currentFocused: HoverWindow?
     private var retryNotBefore: UInt64 = 0
     private var observers: [NSObjectProtocol] = []
+    private var controlHeld = false
+    private var spaceSuppressed = false
 
     init() {
         state = di_focus_new(nil)
@@ -71,6 +74,16 @@ final class FocusService: ObservableObject {
                 queue: .main
             ) { [weak self] _ in
                 self?.refreshPermissions()
+            }
+        )
+        // Switching spaces can put another window under a stationary pointer.
+        observers.append(
+            NotificationCenter.default.addObserver(
+                forName: NSWorkspace.activeSpaceDidChangeNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                self?.handleSpaceChange()
             }
         )
     }
@@ -189,6 +202,12 @@ final class FocusService: ObservableObject {
                 CGEvent.tapEnable(tap: eventTap, enable: true)
             }
         case .mouseMoved:
+            // Never steal focus from a password field or other secure input.
+            if IsSecureEventInputEnabled() {
+                lastHit = nil
+                cancelDeadline()
+                return
+            }
             let point = topLeftPoint(event.location)
             lastCursor = point
             var hit = windowUnderPointer(at: point)
@@ -204,30 +223,51 @@ final class FocusService: ObservableObject {
         case .keyDown:
             let code = event.getIntegerValueField(.keyboardEventKeycode)
             if code == 59 || code == 62 { // left / right control
-                setSuppressed(true)
+                setControlHeld(true)
             }
         case .keyUp:
             let code = event.getIntegerValueField(.keyboardEventKeycode)
             if code == 59 || code == 62 {
-                setSuppressed(false)
+                setControlHeld(false)
             }
         default:
             break
         }
     }
 
-    private func setSuppressed(_ suppressed: Bool) {
-        guard let state else { return }
-        di_focus_set_suppressed(state, suppressed)
-        if suppressed {
-            cancelDeadline()
-        } else if let lastHit {
+    private func setControlHeld(_ held: Bool) {
+        controlHeld = held
+        updateSuppression()
+        if !held && !spaceSuppressed, let lastHit {
             _ = callCore(move: false, hit: lastHit, point: lastCursor)
             scheduleDeadline()
         }
     }
 
+    private func handleSpaceChange() {
+        spaceSuppressed = true
+        lastHit = nil
+        updateSuppression()
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(250)) { [weak self] in
+            self?.spaceSuppressed = false
+            self?.updateSuppression()
+        }
+    }
+
+    private func updateSuppression() {
+        guard let state else { return }
+        let suppressed = controlHeld || spaceSuppressed
+        di_focus_set_suppressed(state, suppressed)
+        if suppressed {
+            cancelDeadline()
+        }
+    }
+
     private func handle(action: FocusActionPayload?) {
+        if IsSecureEventInputEnabled() {
+            cancelDeadline()
+            return
+        }
         defer { scheduleDeadline() }
         guard let action, action.action == "activate", let window = action.window else {
             return
@@ -426,6 +466,8 @@ final class FocusService: ObservableObject {
             return cached
         }
         let element = AXUIElementCreateApplication(pid)
+        // Never let an unresponsive app block our main thread.
+        AXUIElementSetMessagingTimeout(element, 0.25)
         axApps[pid] = element
         return element
     }

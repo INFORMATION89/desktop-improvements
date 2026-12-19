@@ -18,23 +18,29 @@ final class BrowserService: ObservableObject {
     }
 
     func refresh() {
-        guard let handlers = LSCopyAllHandlersForURLScheme(
-            "https" as CFString
-        )?.takeRetainedValue() as? [String] else {
-            browsers = []
-            return
+        // Browsers may register for http, https, or both. Querying only https
+        // missed some of them (Browserino #24), and the same bundle can be
+        // returned twice (#39), so dedupe by bundle id.
+        var bundleIDs = Set<String>()
+        for scheme in ["http", "https"] {
+            if let handlers = LSCopyAllHandlersForURLScheme(
+                scheme as CFString
+            )?.takeRetainedValue() as? [String] {
+                bundleIDs.formUnion(handlers)
+            }
         }
 
-        let found = handlers.compactMap { bundleID -> InstalledBrowser? in
+        var byID: [String: InstalledBrowser] = [:]
+        for bundleID in bundleIDs {
             guard let url = NSWorkspace.shared.urlForApplication(
                 withBundleIdentifier: bundleID
-            ) else { return nil }
+            ) else { continue }
             let name = FileManager.default.displayName(atPath: url.path)
                 .replacingOccurrences(of: ".app", with: "")
-            return InstalledBrowser(name: name, bundleID: bundleID)
+            byID[bundleID] = InstalledBrowser(name: name, bundleID: bundleID)
         }
 
-        browsers = Array(Set(found)).sorted {
+        browsers = byID.values.sorted {
             $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
         }
     }

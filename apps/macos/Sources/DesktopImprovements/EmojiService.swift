@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import Carbon
 import Combine
 import CoreGraphics
 import DICore
@@ -77,6 +78,12 @@ final class EmojiService: ObservableObject {
         }
         guard type == .keyDown else { return }
         guard event.getIntegerValueField(.eventSourceUserData) != Self.marker else {
+            return
+        }
+        // Do not buffer keystrokes typed into password fields or other
+        // secure input contexts.
+        if IsSecureEventInputEnabled() {
+            buffer.removeAll()
             return
         }
 
