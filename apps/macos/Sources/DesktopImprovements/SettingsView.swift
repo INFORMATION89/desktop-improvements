@@ -18,30 +18,34 @@ struct SettingsView: View {
             case .general: return "General"
             }
         }
-
-        var icon: String {
-            switch self {
-            case .focus: return "cursorarrow.motionlines"
-            case .browsers: return "safari"
-            case .emoji: return "face.smiling"
-            case .general: return "gearshape"
-            }
-        }
     }
 
     @EnvironmentObject private var app: AppState
-    @State private var selection: Pane? = .focus
+    @State private var selection: Pane = .focus
     @AppStorage("settings.selectedPane") private var storedPane = Pane.focus.rawValue
 
     var body: some View {
-        layout
+        detail
+            .frame(minWidth: 560, minHeight: 420)
+            .toolbar {
+                // HIG: a settings window uses a noncustomizable toolbar whose
+                // active item always indicates the visible pane.
+                ToolbarItem(placement: .principal) {
+                    Picker("Settings pane", selection: $selection) {
+                        ForEach(Pane.allCases) { pane in
+                            Text(pane.title).tag(pane)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                }
+            }
             .onChange(of: app.config) { _, _ in
                 app.apply()
             }
             .onChange(of: selection) { _, newValue in
-                if let newValue {
-                    storedPane = newValue.rawValue
-                }
+                storedPane = newValue.rawValue
             }
             .onAppear {
                 selection = Pane(rawValue: storedPane) ?? .focus
@@ -58,29 +62,9 @@ struct SettingsView: View {
             }
     }
 
-    private var layout: some View {
-        NavigationSplitView {
-            List(selection: $selection) {
-                ForEach(Pane.allCases) { pane in
-                    Label(pane.title, systemImage: pane.icon)
-                        .tag(pane)
-                }
-            }
-            .listStyle(.sidebar)
-            .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 220)
-        } detail: {
-            detail
-                .frame(minWidth: 480, minHeight: 440)
-                // Opaque content: materials belong to the sidebar, not to the
-                // whole settings window (HIG).
-                .background(Color(nsColor: .windowBackgroundColor))
-        }
-        .navigationTitle("Desktop Improvements")
-    }
-
     @ViewBuilder
     private var detail: some View {
-        switch selection ?? .focus {
+        switch selection {
         case .focus: FocusSettingsView()
         case .browsers: BrowserSettingsView()
         case .emoji: EmojiSettingsView()
