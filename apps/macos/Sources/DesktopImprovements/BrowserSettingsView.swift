@@ -29,16 +29,19 @@ struct BrowserSettingsView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             TextField("github.com", text: $rule.pattern)
-                            Picker("Browser", selection: $rule.browser) {
+                            TextField("Bundle id or app path", text: $rule.browser)
+                            Menu {
                                 ForEach(app.browser.browsers) { browser in
-                                    Text(browser.name).tag(browser.bundleID)
+                                    Button(browser.name) {
+                                        $rule.wrappedValue.browser = browser.bundleID
+                                    }
                                 }
-                                if !rule.browser.isEmpty,
-                                   !app.browser.browsers.contains(where: { $0.bundleID == rule.browser }) {
-                                    Text(rule.browser).tag(rule.browser)
-                                }
+                            } label: {
+                                Image(systemName: "chevron.down")
                             }
-                            .labelsHidden()
+                            .menuStyle(.borderlessButton)
+                            .fixedSize()
+                            .accessibilityLabel("Choose browser")
                             Button(role: .destructive) {
                                 app.config.browser.rules.removeAll { $0.id == rule.id }
                             } label: {
@@ -47,15 +50,33 @@ struct BrowserSettingsView: View {
                             .buttonStyle(.plain)
                             .accessibilityLabel("Remove rule")
                         }
-                        TextField(
-                            "Profile (optional, e.g. Default or Profile 1)",
-                            text: Binding(
-                                get: { $rule.wrappedValue.profile ?? "" },
-                                set: { $rule.wrappedValue.profile = $0.isEmpty ? nil : $0 }
+
+                        if app.browser.profiles(for: rule.browser).isEmpty {
+                            TextField(
+                                "Profile (optional, e.g. Default or Profile 1)",
+                                text: Binding(
+                                    get: { $rule.wrappedValue.profile ?? "" },
+                                    set: { $rule.wrappedValue.profile = $0.isEmpty ? nil : $0 }
+                                )
                             )
-                        )
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        } else {
+                            Picker(
+                                "Profile",
+                                selection: Binding(
+                                    get: { $rule.wrappedValue.profile ?? "" },
+                                    set: { $rule.wrappedValue.profile = $0.isEmpty ? nil : $0 }
+                                )
+                            ) {
+                                Text("No profile").tag("")
+                                ForEach(app.browser.profiles(for: rule.browser)) { profile in
+                                    Text("\(profile.name) (\(profile.directory))")
+                                        .tag(profile.directory)
+                                }
+                            }
+                            .font(.caption)
+                        }
                     }
                     .padding(.vertical, 2)
                 }

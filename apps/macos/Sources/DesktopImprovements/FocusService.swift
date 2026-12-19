@@ -50,6 +50,7 @@ final class FocusService: ObservableObject {
     private var runLoopSource: CFRunLoopSource?
     private var deadlineTimer: DispatchSourceTimer?
     private var lastHit: HoverWindow?
+    private var lastHitFrame: CGRect?
     private var lastCursor = CGPoint.zero
     private let startedAt = DispatchTime.now().uptimeNanoseconds
     private let mainDisplayHeight = CGDisplayBounds(CGMainDisplayID()).height
@@ -220,6 +221,11 @@ final class FocusService: ObservableObject {
                 return
             }
             let point = topLeftPoint(event.location)
+            // Clicks on the title bar and traffic lights are window
+            // management, not "focus this window".
+            guard !isWindowChrome(at: point) else {
+                return
+            }
             lastCursor = point
             let hit = currentHit(at: point)
             lastHit = hit
@@ -280,6 +286,7 @@ final class FocusService: ObservableObject {
             retryNotBefore = 0
             currentFocused = window
             activations += 1
+            warpPointer(into: lastHitFrame)
         } else {
             // Put the engine back where it was so a later tick can retry,
             // but back off so a failing AX call cannot spin.
@@ -403,6 +410,7 @@ final class FocusService: ObservableObject {
                 ?? (info[kCGWindowOwnerName as String] as? String)
                 ?? ""
             let bundleID = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? ""
+            lastHitFrame = rect
             return HoverWindow(
                 pid: pid,
                 windowId: windowID,
@@ -410,7 +418,42 @@ final class FocusService: ObservableObject {
                 title: title
             )
         }
+        lastHitFrame = nil
         return nil
+    }
+
+    private func warpPointer(into frame: CGRect?) {
+        guard settings.warpX > 0 || settings.warpY > 0, let frame else {
+            return
+        }
+        let x = frame.minX + frame.width * CGFloat(settings.warpX > 0 ? settings.warpX : 0.5)
+        let y = frame.minY + frame.height * CGFloat(settings.warpY > 0 ? settings.warpY : 0.5)
+        let target = CGPoint(x: x, y: y)
+        CGWarpMouseCursorPosition(target)
+        lastCursor = target
+    }
+
+    private func isWindowChrome(at point: CGPoint) -> Bool {
+        let system = AXUIElementCreateSystemWide()
+        var element: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(
+            system, Float(point.x), Float(point.y), &element
+        ) == .success, let element else {
+            return false
+        }
+
+        var roleValue: CFTypeRef?
+        _ = AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &roleValue)
+        if (roleValue as? String) == "AXTitleBar" {
+            return true
+        }
+
+        var subroleValue: CFTypeRef?
+        _ = AXUIElementCopyAttributeValue(element, kAXSubroleAttribute as CFString, &subroleValue)
+        let subrole = subroleValue as? String ?? ""
+        // Documented AX subroles of the traffic-light buttons.
+        let windowControls: Set<String> = ["AXCloseButton", "AXMinimizeButton", "AXZoomButton"]
+        return windowControls.contains(subrole)
     }
 
     /// Window titles from CGWindowList need Screen Recording permission. We

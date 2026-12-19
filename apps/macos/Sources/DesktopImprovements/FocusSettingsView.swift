@@ -45,6 +45,25 @@ struct FocusSettingsView: View {
             .foregroundStyle(ok ? Color.green : Color.orange)
     }
 
+    private var warpEnabled: Binding<Bool> {
+        Binding(
+            get: { app.config.focus.warpX > 0 || app.config.focus.warpY > 0 },
+            set: { enabled in
+                app.config.focus.warpX = enabled ? 0.5 : 0
+                app.config.focus.warpY = enabled ? 0.5 : 0
+            }
+        )
+    }
+
+    private func warpAxis(
+        _ keyPath: WritableKeyPath<FocusSettings, Double>
+    ) -> Binding<Double> {
+        Binding(
+            get: { app.config.focus[keyPath: keyPath] },
+            set: { app.config.focus[keyPath: keyPath] = ($0 * 20).rounded() / 20 }
+        )
+    }
+
     var body: some View {
         Form {
             Section {
@@ -137,6 +156,32 @@ struct FocusSettingsView: View {
                 Text("Behaviour")
             } footer: {
                 Text("Focusing a window also brings it forward on macOS. Click-to-focus only activates the window you click.")
+            }
+
+            Section {
+                Toggle("Warp the pointer into the focused window", isOn: warpEnabled)
+                if warpEnabled.wrappedValue {
+                    LabeledContent("Horizontal") {
+                        HStack {
+                            Slider(value: warpAxis(\.warpX), in: 0...1)
+                            Text("\(app.config.focus.warpX, specifier: "%.2f")")
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    LabeledContent("Vertical") {
+                        HStack {
+                            Slider(value: warpAxis(\.warpY), in: 0...1)
+                            Text("\(app.config.focus.warpY, specifier: "%.2f")")
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            } header: {
+                Text("Pointer warp")
+            } footer: {
+                Text("0 keeps the pointer at the left or top edge, 1 at the right or bottom edge.")
             }
 
             Section {
