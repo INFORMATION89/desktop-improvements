@@ -31,13 +31,20 @@ struct SettingsView: View {
 
     @EnvironmentObject private var app: AppState
     @State private var selection: Pane? = .focus
+    @AppStorage("settings.selectedPane") private var storedPane = Pane.focus.rawValue
 
     var body: some View {
         split
             .onChange(of: app.config) { _, _ in
                 app.apply()
             }
+            .onChange(of: selection) { _, newValue in
+                if let newValue {
+                    storedPane = newValue.rawValue
+                }
+            }
             .onAppear {
+                selection = Pane(rawValue: storedPane) ?? .focus
                 bringWindowsForward()
             }
             .onReceive(
