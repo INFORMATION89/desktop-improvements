@@ -82,8 +82,10 @@ cargo build --release -p di-ffi
 
 ### macOS
 
-Requires Rust and **Xcode** (the SwiftUI macro plugin ships with Xcode, not the
-Command Line Tools).
+Requires Rust and Xcode **or** the Command Line Tools. With only the Command
+Line Tools, the build script selects the newest macOS 26.x SDK automatically:
+the newest SDK needs Xcode's SwiftUI macro plugin, while 26.x does not and still
+provides Liquid Glass for native SwiftUI controls.
 
 ```bash
 ./scripts/build-macos.sh
@@ -93,7 +95,7 @@ open "dist/Desktop Improvements.app"
 On first run grant **Accessibility** and **Input Monitoring** in System
 Settings, then enable focus from the menu bar item.
 
-Without Xcode you can still run the core checks:
+Fast checks without building the UI:
 
 ```bash
 ./scripts/check-macos.sh   # Rust tests + Swift FFI smoke test

@@ -5,6 +5,15 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export PATH="$HOME/.cargo/bin:$PATH"
 
+# The Command Line Tools ship the newest SDK without SwiftUI's macro plugin.
+# When Xcode is absent, build against the newest 26.x SDK, which does not need
+# it and still provides Liquid Glass. An explicit SDKROOT always wins.
+if [[ -z ${SDKROOT:-} && $(xcode-select -p) == */CommandLineTools ]]; then
+    for sdk in /Library/Developer/CommandLineTools/SDKs/MacOSX26.[0-9]*.sdk; do
+        export SDKROOT=$sdk
+    done
+fi
+
 echo "==> Building the Rust core (release)"
 cargo build --release -p di-ffi --manifest-path "$ROOT/Cargo.toml"
 
