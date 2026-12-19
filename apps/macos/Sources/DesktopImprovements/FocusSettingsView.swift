@@ -64,23 +64,48 @@ struct FocusSettingsView: View {
         Form {
             Section {
                 Toggle("Focus follows mouse", isOn: $app.config.focus.enabled)
+
                 HStack {
                     Text("Engine")
                     Spacer()
-                    Text(
-                        app.focus.running
-                            ? "Running"
-                            : (app.focus.trusted ? "Stopped" : "Needs Accessibility")
-                    )
-                    .foregroundStyle(.secondary)
+                    Text(app.focus.running ? "Running" : "Stopped")
+                        .foregroundStyle(app.focus.running ? Color.green : Color.gray)
                 }
-                if !app.focus.trusted {
+                HStack {
+                    Text("Accessibility")
+                    Spacer()
+                    Text(app.focus.trusted ? "Granted" : "Not granted")
+                        .foregroundStyle(app.focus.trusted ? Color.green : Color.orange)
+                }
+                HStack {
+                    Text("Input Monitoring")
+                    Spacer()
+                    Text(app.focus.inputMonitoring ? "Granted" : "Not granted")
+                        .foregroundStyle(app.focus.inputMonitoring ? Color.green : Color.orange)
+                }
+                HStack {
+                    Text("Activations")
+                    Spacer()
+                    Text("\(app.focus.activations)")
+                        .monospacedDigit()
+                }
+
+                if let error = app.focus.lastError {
+                    Text(error)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
+
+                HStack {
                     Button("Grant Accessibility…") {
                         app.focus.requestAccessibility()
                     }
+                    Button("Grant Input Monitoring…") {
+                        app.focus.requestInputMonitoring()
+                    }
                 }
-                Button("Grant Input Monitoring…") {
-                    app.focus.requestInputMonitoring()
+                Button("Refresh permissions") {
+                    app.focus.refreshPermissions()
                 }
             }
 
@@ -136,6 +161,11 @@ struct FocusSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .onAppear { app.focus.start() }
+        .onAppear {
+            app.focus.refreshPermissions()
+            if app.config.focus.enabled {
+                app.focus.start()
+            }
+        }
     }
 }

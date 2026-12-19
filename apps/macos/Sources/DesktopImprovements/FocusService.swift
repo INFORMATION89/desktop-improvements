@@ -39,7 +39,9 @@ private let axGetWindow: AXGetWindowFunction? = {
 final class FocusService: ObservableObject {
     @Published private(set) var running = false
     @Published private(set) var trusted = false
+    @Published private(set) var inputMonitoring = false
     @Published private(set) var activations = 0
+    @Published private(set) var lastError: String?
 
     private var state: OpaquePointer?
     private var settings = FocusSettings()
@@ -54,13 +56,27 @@ final class FocusService: ObservableObject {
     private var axWindows: [pid_t: [AXUIElement]] = [:]
     private var currentFocused: HoverWindow?
     private var retryNotBefore: UInt64 = 0
+    private var observers: [NSObjectProtocol] = []
 
     init() {
         state = di_focus_new(nil)
         trusted = AXIsProcessTrusted()
+        inputMonitoring = CGPreflightListenEventAccess()
+        // The user leaves the app to change permissions in System Settings;
+        // re-check when they come back.
+        observers.append(
+            NotificationCenter.default.addObserver(
+                forName: NSApplication.didBecomeActiveNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                self?.refreshPermissions()
+            }
+        )
     }
 
     deinit {
+        observers.forEach(NotificationCenter.default.removeObserver)
         stop()
         if let state {
             di_focus_free(state)
@@ -80,8 +96,10 @@ final class FocusService: ObservableObject {
 
     func start() {
         trusted = AXIsProcessTrusted()
+        inputMonitoring = CGPreflightListenEventAccess()
         guard trusted else {
             running = false
+            lastError = "Accessibility permission is required to raise and focus windows."
             return
         }
         guard eventTap == nil else {
@@ -104,6 +122,7 @@ final class FocusService: ObservableObject {
             userInfo: Unmanaged.passUnretained(self).toOpaque()
         ) else {
             running = false
+            lastError = "The pointer event tap could not be created. Grant Accessibility and Input Monitoring, then refresh."
             return
         }
 
@@ -114,6 +133,7 @@ final class FocusService: ObservableObject {
         }
         CGEvent.tapEnable(tap: tap, enable: true)
         running = true
+        lastError = nil
     }
 
     func stop() {
@@ -132,16 +152,32 @@ final class FocusService: ObservableObject {
     func requestAccessibility() {
         let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
         let options = [promptKey: true] as CFDictionary
-        trusted = AXIsProcessTrustedWithOptions(options)
-        if trusted {
-            start()
-        }
+        _ = AXIsProcessTrustedWithOptions(options)
+        openSettingsPane("Privacy_Accessibility")
+        refreshPermissions()
     }
 
     func requestInputMonitoring() {
         if !CGPreflightListenEventAccess() {
             _ = CGRequestListenEventAccess()
         }
+        openSettingsPane("Privacy_ListenEvent")
+        refreshPermissions()
+    }
+
+    func refreshPermissions() {
+        trusted = AXIsProcessTrusted()
+        inputMonitoring = CGPreflightListenEventAccess()
+        if trusted && !running {
+            start()
+        }
+    }
+
+    private func openSettingsPane(_ pane: String) {
+        guard let url = URL(
+            string: "x-apple.systempreferences:com.apple.preference.security?\(pane)"
+        ) else { return }
+        NSWorkspace.shared.open(url)
     }
 
     // MARK: - Event handling
@@ -358,7 +394,9 @@ final class FocusService: ObservableObject {
 
         let appElement = appElement(pid: window.pid)
         guard let windowElement = windowElement(app: appElement, matching: window) else {
-            return false
+            // Some apps expose no AX windows. App-level activation can still
+            // bring them forward, so don't treat that as a hard failure.
+            return !settings.focusWindow || application.isActive
         }
 
         if settings.raiseWindow {
