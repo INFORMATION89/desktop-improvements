@@ -3,6 +3,7 @@ import SwiftUI
 
 struct MenuBarView: View {
     @EnvironmentObject private var app: AppState
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         Toggle(
@@ -30,8 +31,9 @@ struct MenuBarView: View {
             routeClipboardURL()
         }
         .disabled(clipboardURL() == nil)
-        SettingsLink {
-            Text("Settings…")
+        Button("Settings…") {
+            NSApp.activate()
+            openSettings()
         }
         Divider()
         Text(app.focus.running ? "Focus engine: running" : "Focus engine: stopped")

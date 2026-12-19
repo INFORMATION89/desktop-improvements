@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct SettingsView: View {
@@ -17,6 +18,16 @@ struct SettingsView: View {
         .padding(12)
         .onChange(of: app.config) { _, _ in
             app.apply()
+        }
+        .onAppear {
+            // Accessory (menu-bar) apps are not active by default, so a newly
+            // created Settings window can stay hidden behind other apps.
+            NSApp.activate()
+            DispatchQueue.main.async {
+                for window in NSApp.windows where window.isVisible && window.canBecomeMain {
+                    window.makeKeyAndOrderFront(nil)
+                }
+            }
         }
     }
 }
