@@ -1,0 +1,9 @@
+/target
+/dist
+/apps/macos/.build
+/apps/macos/.swiftpm
+/apps/windows/**/bin
+/apps/windows/**/obj
+**/.DS_Store
+*.pdb
+*.user

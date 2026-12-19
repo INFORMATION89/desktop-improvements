@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="DesktopImprovements.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    Title="Desktop Improvements">
+
+    <TabView IsAddTabButtonVisible="False" Margin="8">
+        <TabViewItem Header="Focus">
+            <ScrollViewer>
+                <StackPanel Spacing="12" Padding="16">
+                    <ToggleSwitch x:Name="FocusEnabled" Header="Focus follows mouse" Toggled="OnSettingChanged" />
+                    <ToggleSwitch x:Name="RequireMouseStop" Header="Require the pointer to stop" Toggled="OnSettingChanged" />
+                    <ToggleSwitch x:Name="RaiseWindow" Header="Raise the hovered window" Toggled="OnSettingChanged" />
+                    <ToggleSwitch x:Name="FocusWindow" Header="Focus the hovered window" Toggled="OnSettingChanged" />
+
+                    <TextBlock Text="Settle time" Style="{StaticResource SubtitleTextBlockStyle}" />
+                    <Slider x:Name="SettleSlider" Minimum="0" Maximum="100" StepFrequency="1" ValueChanged="OnSliderChanged" />
+                    <TextBlock x:Name="SettleValue" Opacity="0.7" />
+
+                    <TextBlock Text="Extra delay" Style="{StaticResource SubtitleTextBlockStyle}" />
+                    <Slider x:Name="DelaySlider" Minimum="0" Maximum="300" StepFrequency="5" ValueChanged="OnSliderChanged" />
+                    <TextBlock x:Name="DelayValue" Opacity="0.7" />
+
+                    <TextBlock Text="Cooldown" Style="{StaticResource SubtitleTextBlockStyle}" />
+                    <Slider x:Name="CooldownSlider" Minimum="0" Maximum="1000" StepFrequency="20" ValueChanged="OnSliderChanged" />
+                    <TextBlock x:Name="CooldownValue" Opacity="0.7" />
+
+                    <TextBlock Text="Ignore apps (one per line, globs allowed)" Style="{StaticResource SubtitleTextBlockStyle}" />
+                    <TextBox x:Name="IgnoreApps" AcceptsReturn="True" TextWrapping="Wrap" Height="90" TextChanged="OnTextChanged" />
+
+                    <TextBlock x:Name="FocusStatus" Opacity="0.7" />
+                </StackPanel>
+            </ScrollViewer>
+        </TabViewItem>
+
+        <TabViewItem Header="Browsers">
+            <ScrollViewer>
+                <StackPanel Spacing="12" Padding="16">
+                    <ToggleSwitch x:Name="BrowserEnabled" Header="Enable browser routing" Toggled="OnSettingChanged" />
+
+                    <TextBlock Text="Default browser (bundle id or executable path)" Style="{StaticResource SubtitleTextBlockStyle}" />
+                    <TextBox x:Name="DefaultBrowser" TextChanged="OnTextChanged" />
+
+                    <TextBlock Text="Rules (first match wins)" Style="{StaticResource SubtitleTextBlockStyle}" />
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="RulePattern" PlaceholderText="github.com" />
+                        <TextBox x:Name="RuleBrowser" Grid.Column="1" PlaceholderText="com.google.Chrome" />
+                        <Button Grid.Column="2" Content="Add" Click="OnAddRule" />
+                    </Grid>
+                    <ListView x:Name="RulesList" Height="140" />
+                    <Button Content="Clear rules" Click="OnClearRules" />
+
+                    <TextBlock Text="Test URL" Style="{StaticResource SubtitleTextBlockStyle}" />
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="TestUrl" Text="https://github.com" />
+                        <Button Grid.Column="1" Content="Open" Click="OnOpenTestUrl" />
+                    </Grid>
+                </StackPanel>
+            </ScrollViewer>
+        </TabViewItem>
+
+        <TabViewItem Header="Emoji">
+            <ScrollViewer>
+                <StackPanel Spacing="12" Padding="16">
+                    <ToggleSwitch x:Name="EmojiEnabled" Header="Expand emoji shortcodes" Toggled="OnSettingChanged" />
+                    <ToggleSwitch x:Name="EmojiSymbols" Header="Expand ::symbols::" Toggled="OnSettingChanged" />
+                    <ToggleSwitch x:Name="EmojiGifs" Header="Expand :::gifs:::" Toggled="OnSettingChanged" />
+
+                    <TextBlock Text="Try it" Style="{StaticResource SubtitleTextBlockStyle}" />
+                    <TextBox x:Name="EmojiSample" Text="Ship it :rocket: ::check::" TextChanged="OnEmojiSampleChanged" />
+                    <TextBlock x:Name="EmojiPreview" Style="{StaticResource TitleTextBlockStyle}" />
+
+                    <Button Content="Expand clipboard" Click="OnExpandClipboard" />
+                    <TextBlock Text="Global expansion works through a low-level keyboard hook while the app is running."
+                               TextWrapping="Wrap" Opacity="0.7" />
+                </StackPanel>
+            </ScrollViewer>
+        </TabViewItem>
+
+        <TabViewItem Header="General">
+            <ScrollViewer>
+                <StackPanel Spacing="12" Padding="16">
+                    <ToggleSwitch x:Name="LaunchAtLogin" Header="Launch at login" Toggled="OnSettingChanged" />
+                    <TextBlock x:Name="LoginStatus" Opacity="0.7" />
+                    <Button Content="Open Startup Apps settings" Click="OnOpenStartupSettings" />
+
+                    <TextBlock Text="About" Style="{StaticResource SubtitleTextBlockStyle}" />
+                    <TextBlock x:Name="VersionText" />
+                    <TextBlock x:Name="ConfigPathText" TextWrapping="Wrap" Opacity="0.7" />
+                    <TextBlock Text="An integration inspired by Browserino, Mojito and AutoRaise. Licensed GPL-3.0."
+                               TextWrapping="Wrap" Opacity="0.7" />
+                </StackPanel>
+            </ScrollViewer>
+        </TabViewItem>
+    </TabView>
+</Window>

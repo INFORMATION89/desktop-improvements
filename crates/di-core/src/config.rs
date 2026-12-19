@@ -1,0 +1,283 @@
+//! Shared TOML configuration.
+//!
+//! One file is used by both shells:
+//!
+//! * macOS: `~/Library/Application Support/DesktopImprovements/config.toml`
+//! * Windows: `%APPDATA%\DesktopImprovements\config.toml`
+
+use serde::{Deserialize, Serialize};
+use std::fmt;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+pub const APP_SUPPORT_DIR: &str = "DesktopImprovements";
+pub const CONFIG_FILE: &str = "config.toml";
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Config {
+    pub focus: FocusConfig,
+    pub browser: BrowserConfig,
+    pub emoji: EmojiConfig,
+    pub login: LoginConfig,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            focus: FocusConfig::default(),
+            browser: BrowserConfig::default(),
+            emoji: EmojiConfig::default(),
+            login: LoginConfig::default(),
+        }
+    }
+}
+
+/// Focus-follows-mouse settings.
+///
+/// The names intentionally map to AutoRaise's options where they overlap, but
+/// the timing model is event-driven: `settle_ms` is measured from the last
+/// mouse event, not from a 50 ms polling tick.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FocusConfig {
+    pub enabled: bool,
+    /// Extra delay after the pointer settles on a window before focusing it.
+    pub delay_ms: u64,
+    /// How long the pointer must be still before a window may be focused.
+    pub settle_ms: u64,
+    /// Minimum time between two activations of the same window.
+    pub cooldown_ms: u64,
+    pub require_mouse_stop: bool,
+    /// Minimum pointer travel that counts as movement (0.0 = every event).
+    pub mouse_delta: f64,
+    /// Bundle ids, app names or window titles to ignore.
+    pub ignore_apps: Vec<String>,
+    /// Window-title patterns to ignore.
+    pub ignore_titles: Vec<String>,
+    /// Apps that must keep focus even when the pointer hovers elsewhere.
+    pub stay_focused_bundle_ids: Vec<String>,
+    /// Warp the pointer into the activated window (0.0 disables each axis).
+    pub warp_x: f64,
+    pub warp_y: f64,
+    pub raise_window: bool,
+    pub focus_window: bool,
+}
+
+impl Default for FocusConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            delay_ms: 0,
+            settle_ms: 16,
+            cooldown_ms: 120,
+            require_mouse_stop: true,
+            mouse_delta: 0.0,
+            ignore_apps: Vec::new(),
+            ignore_titles: Vec::new(),
+            stay_focused_bundle_ids: Vec::new(),
+            warp_x: 0.0,
+            warp_y: 0.0,
+            raise_window: true,
+            focus_window: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BrowserConfig {
+    pub enabled: bool,
+    /// Bundle id (macOS) or executable path (Windows) used when no rule matches.
+    pub default_browser: Option<String>,
+    /// Ask which browser to use instead of routing silently.
+    pub show_picker: bool,
+    pub rules: Vec<BrowserRule>,
+}
+
+impl Default for BrowserConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            default_browser: None,
+            show_picker: true,
+            rules: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BrowserRule {
+    /// Glob or substring matched against the whole URL and its host.
+    pub pattern: String,
+    /// Bundle id, app name or executable path.
+    pub browser: String,
+    /// Optional browser profile name.
+    pub profile: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EmojiConfig {
+    pub enabled: bool,
+    /// Expand `::symbol::` in addition to `:emoji:`.
+    pub symbols: bool,
+    /// Expand `:::gif:::` when the shell has the matching asset.
+    pub gifs: bool,
+}
+
+impl Default for EmojiConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            symbols: true,
+            gifs: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct LoginConfig {
+    pub launch_at_login: bool,
+}
+
+#[derive(Debug)]
+pub enum ConfigError {
+    Io(std::io::Error),
+    Parse(toml::de::Error),
+    Serialize(toml::ser::Error),
+}
+
+impl fmt::Display for ConfigError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ConfigError::Io(e) => write!(f, "io error: {e}"),
+            ConfigError::Parse(e) => write!(f, "invalid config: {e}"),
+            ConfigError::Serialize(e) => write!(f, "could not serialize config: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for ConfigError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            ConfigError::Io(e) => Some(e),
+            ConfigError::Parse(e) => Some(e),
+            ConfigError::Serialize(e) => Some(e),
+        }
+    }
+}
+
+impl From<std::io::Error> for ConfigError {
+    fn from(value: std::io::Error) -> Self {
+        Self::Io(value)
+    }
+}
+
+impl From<toml::de::Error> for ConfigError {
+    fn from(value: toml::de::Error) -> Self {
+        Self::Parse(value)
+    }
+}
+
+impl From<toml::ser::Error> for ConfigError {
+    fn from(value: toml::ser::Error) -> Self {
+        Self::Serialize(value)
+    }
+}
+
+impl Config {
+    pub fn from_toml_str(text: &str) -> Result<Self, ConfigError> {
+        Ok(toml::from_str(text)?)
+    }
+
+    pub fn to_toml_string(&self) -> Result<String, ConfigError> {
+        Ok(toml::to_string_pretty(self)?)
+    }
+
+    /// Load a config file, creating it with defaults when it does not exist.
+    pub fn load(path: &Path) -> Result<Self, ConfigError> {
+        match fs::read_to_string(path) {
+            Ok(text) => Self::from_toml_str(&text),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                let config = Self::default();
+                config.save(path)?;
+                Ok(config)
+            }
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    pub fn save(&self, path: &Path) -> Result<(), ConfigError> {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(path, self.to_toml_string()?)?;
+        Ok(())
+    }
+}
+
+pub fn default_config_path() -> PathBuf {
+    #[cfg(target_os = "macos")]
+    {
+        if let Some(home) = std::env::var_os("HOME") {
+            return PathBuf::from(home)
+                .join("Library/Application Support")
+                .join(APP_SUPPORT_DIR)
+                .join(CONFIG_FILE);
+        }
+    }
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(appdata) = std::env::var_os("APPDATA") {
+            return PathBuf::from(appdata).join(APP_SUPPORT_DIR).join(CONFIG_FILE);
+        }
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
+            return PathBuf::from(xdg)
+                .join("desktop-improvements")
+                .join(CONFIG_FILE);
+        }
+        if let Some(home) = std::env::var_os("HOME") {
+            return PathBuf::from(home)
+                .join(".config/desktop-improvements")
+                .join(CONFIG_FILE);
+        }
+    }
+    PathBuf::from(CONFIG_FILE)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_roundtrip_through_toml() {
+        let config = Config::default();
+        let text = config.to_toml_string().expect("serialize");
+        let parsed = Config::from_toml_str(&text).expect("parse");
+        assert_eq!(config, parsed);
+    }
+
+    #[test]
+    fn missing_fields_fall_back_to_defaults() {
+        let parsed = Config::from_toml_str("[focus]\nenabled = false\n").expect("parse");
+        assert!(!parsed.focus.enabled);
+        assert_eq!(parsed.focus.settle_ms, FocusConfig::default().settle_ms);
+        assert!(parsed.emoji.enabled);
+    }
+
+    #[test]
+    fn creates_default_file_when_missing() {
+        let dir = std::env::temp_dir().join(format!("di-config-test-{}", std::process::id()));
+        let path = dir.join("config.toml");
+        let _ = fs::remove_dir_all(&dir);
+        let config = Config::load(&path).expect("load");
+        assert_eq!(config, Config::default());
+        assert!(path.exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

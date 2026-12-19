@@ -1,0 +1,10 @@
+[package]
+name = "di-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Platform-neutral engine for Desktop Improvements: focus-follows-mouse, browser routing, emoji shortcodes, login-item repair."
+
+[dependencies]
+serde.workspace = true
+toml.workspace = true

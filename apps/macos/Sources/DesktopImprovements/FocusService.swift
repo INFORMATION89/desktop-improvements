@@ -1,0 +1,445 @@
+import AppKit
+import ApplicationServices
+import Combine
+import CoreGraphics
+import DICore
+import Foundation
+
+/// Window under the pointer, in the shape the Rust focus engine expects.
+struct HoverWindow: Codable, Equatable {
+    var pid: Int32
+    var windowId: UInt32
+    var bundleId: String
+    var title: String
+}
+
+private struct FocusActionPayload: Decodable {
+    let action: String
+    let window: HoverWindow?
+    let reason: String?
+}
+
+private typealias AXGetWindowFunction = @convention(c) (
+    AXUIElement, UnsafeMutablePointer<CGWindowID>
+) -> AXError
+
+private let axGetWindow: AXGetWindowFunction? = {
+    guard let handle = dlopen(nil, RTLD_NOW),
+          let symbol = dlsym(handle, "_AXUIElementGetWindow")
+    else { return nil }
+    return unsafeBitCast(symbol, to: AXGetWindowFunction.self)
+}()
+
+/// Event-driven replacement for AutoRaise's polling loop.
+///
+/// A listen-only event tap sees pointer movement immediately, the Rust engine
+/// decides when a window should be focused, and only then do we touch the
+/// Accessibility API. The same window is never focused twice and AX window
+/// lists are cached per process.
+final class FocusService: ObservableObject {
+    @Published private(set) var running = false
+    @Published private(set) var trusted = false
+    @Published private(set) var activations = 0
+
+    private var state: OpaquePointer?
+    private var settings = FocusSettings()
+    private var eventTap: CFMachPort?
+    private var runLoopSource: CFRunLoopSource?
+    private var deadlineTimer: DispatchSourceTimer?
+    private var lastHit: HoverWindow?
+    private var lastCursor = CGPoint.zero
+    private let startedAt = DispatchTime.now().uptimeNanoseconds
+    private let mainDisplayHeight = CGDisplayBounds(CGMainDisplayID()).height
+    private var axApps: [pid_t: AXUIElement] = [:]
+    private var axWindows: [pid_t: [AXUIElement]] = [:]
+    private var currentFocused: HoverWindow?
+    private var retryNotBefore: UInt64 = 0
+
+    init() {
+        state = di_focus_new(nil)
+        trusted = AXIsProcessTrusted()
+    }
+
+    deinit {
+        stop()
+        if let state {
+            di_focus_free(state)
+        }
+    }
+
+    // MARK: - Lifecycle
+
+    func apply(settings: FocusSettings) {
+        self.settings = settings
+        guard let state,
+              let data = try? Core.encoder.encode(settings),
+              let json = String(data: data, encoding: .utf8)
+        else { return }
+        json.withCString { di_focus_set_config(state, $0) }
+    }
+
+    func start() {
+        trusted = AXIsProcessTrusted()
+        guard trusted else {
+            running = false
+            return
+        }
+        guard eventTap == nil else {
+            running = true
+            return
+        }
+
+        let mask: CGEventMask =
+            (CGEventMask(1) << CGEventType.mouseMoved.rawValue)
+            | (CGEventMask(1) << CGEventType.leftMouseDown.rawValue)
+            | (CGEventMask(1) << CGEventType.keyDown.rawValue)
+            | (CGEventMask(1) << CGEventType.keyUp.rawValue)
+
+        guard let tap = CGEvent.tapCreate(
+            tap: .cgSessionEventTap,
+            place: .headInsertEventTap,
+            options: .listenOnly,
+            eventsOfInterest: mask,
+            callback: focusTapCallback,
+            userInfo: Unmanaged.passUnretained(self).toOpaque()
+        ) else {
+            running = false
+            return
+        }
+
+        eventTap = tap
+        runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
+        if let runLoopSource {
+            CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
+        }
+        CGEvent.tapEnable(tap: tap, enable: true)
+        running = true
+    }
+
+    func stop() {
+        cancelDeadline()
+        if let eventTap {
+            CGEvent.tapEnable(tap: eventTap, enable: false)
+        }
+        if let runLoopSource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
+        }
+        eventTap = nil
+        runLoopSource = nil
+        running = false
+    }
+
+    func requestAccessibility() {
+        let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+        let options = [promptKey: true] as CFDictionary
+        trusted = AXIsProcessTrustedWithOptions(options)
+        if trusted {
+            start()
+        }
+    }
+
+    func requestInputMonitoring() {
+        if !CGPreflightListenEventAccess() {
+            _ = CGRequestListenEventAccess()
+        }
+    }
+
+    // MARK: - Event handling
+
+    fileprivate func handle(type: CGEventType, event: CGEvent) {
+        switch type {
+        case .tapDisabledByTimeout, .tapDisabledByUserInput:
+            if let eventTap {
+                CGEvent.tapEnable(tap: eventTap, enable: true)
+            }
+        case .mouseMoved:
+            let point = topLeftPoint(event.location)
+            lastCursor = point
+            var hit = windowUnderPointer(at: point)
+            if let newHit = hit,
+               newHit.pid != lastHit?.pid || newHit.windowId != lastHit?.windowId {
+                hit = enrich(newHit, at: point)
+            }
+            lastHit = hit
+            let action = callCore(move: true, hit: hit, point: point)
+            handle(action: action)
+        case .leftMouseDown:
+            cancelDeadline()
+        case .keyDown:
+            let code = event.getIntegerValueField(.keyboardEventKeycode)
+            if code == 59 || code == 62 { // left / right control
+                setSuppressed(true)
+            }
+        case .keyUp:
+            let code = event.getIntegerValueField(.keyboardEventKeycode)
+            if code == 59 || code == 62 {
+                setSuppressed(false)
+            }
+        default:
+            break
+        }
+    }
+
+    private func setSuppressed(_ suppressed: Bool) {
+        guard let state else { return }
+        di_focus_set_suppressed(state, suppressed)
+        if suppressed {
+            cancelDeadline()
+        } else if let lastHit {
+            _ = callCore(move: false, hit: lastHit, point: lastCursor)
+            scheduleDeadline()
+        }
+    }
+
+    private func handle(action: FocusActionPayload?) {
+        defer { scheduleDeadline() }
+        guard let action, action.action == "activate", let window = action.window else {
+            return
+        }
+        if activate(window) {
+            retryNotBefore = 0
+            currentFocused = window
+            activations += 1
+        } else {
+            // Put the engine back where it was so a later tick can retry,
+            // but back off so a failing AX call cannot spin.
+            pushFocusedToCore(currentFocused)
+            retryNotBefore = nowMs() + 300
+        }
+    }
+
+    // MARK: - Core bridge
+
+    private func callCore(move: Bool, hit: HoverWindow?, point: CGPoint) -> FocusActionPayload? {
+        guard let state else { return nil }
+        let now = nowMs()
+        let hitJSON = encode(hit)
+        let raw = hitJSON.withCString { pointer -> String in
+            if move {
+                return takeString(
+                    di_focus_mouse_move(state, Double(point.x), Double(point.y), now, pointer)
+                )
+            }
+            return takeString(di_focus_tick(state, now, pointer))
+        }
+        guard let data = raw.data(using: .utf8) else { return nil }
+        return try? Core.decoder.decode(FocusActionPayload.self, from: data)
+    }
+
+    private func pushFocusedToCore(_ window: HoverWindow?) {
+        guard let state else { return }
+        encode(window).withCString { di_focus_set_focused(state, $0) }
+    }
+
+    private func encode(_ window: HoverWindow?) -> String {
+        guard let window,
+              let data = try? Core.encoder.encode(window),
+              let text = String(data: data, encoding: .utf8)
+        else { return "null" }
+        return text
+    }
+
+    private func nowMs() -> UInt64 {
+        (DispatchTime.now().uptimeNanoseconds - startedAt) / 1_000_000
+    }
+
+    // MARK: - Deadline timer
+
+    private func scheduleDeadline() {
+        cancelDeadline()
+        guard let state else { return }
+        let now = nowMs()
+        let raw = di_focus_next_deadline(state, now)
+        guard raw >= 0 else { return }
+        var target = UInt64(raw)
+        if retryNotBefore > now {
+            target = max(target, retryNotBefore)
+        }
+        let delta = Int(max(0, target - now))
+
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        timer.schedule(deadline: .now() + .milliseconds(delta))
+        timer.setEventHandler { [weak self] in
+            guard let self else { return }
+            self.deadlineTimer = nil
+            let action = self.callCore(move: false, hit: self.lastHit, point: self.lastCursor)
+            self.handle(action: action)
+        }
+        timer.resume()
+        deadlineTimer = timer
+    }
+
+    private func cancelDeadline() {
+        deadlineTimer?.cancel()
+        deadlineTimer = nil
+    }
+
+    // MARK: - Window discovery
+
+    private func topLeftPoint(_ quartzPoint: CGPoint) -> CGPoint {
+        CGPoint(x: quartzPoint.x, y: mainDisplayHeight - quartzPoint.y)
+    }
+
+    private func windowUnderPointer(at point: CGPoint) -> HoverWindow? {
+        guard let list = CGWindowListCopyWindowInfo(
+            [.optionOnScreenOnly, .excludeDesktopElements],
+            kCGNullWindowID
+        ) as? [[String: Any]] else { return nil }
+
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+
+        for info in list {
+            guard let layer = info[kCGWindowLayer as String] as? Int, layer == 0 else {
+                continue
+            }
+            guard let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+                  let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary),
+                  rect.contains(point)
+            else { continue }
+
+            let pid = info[kCGWindowOwnerPID as String] as? Int32 ?? 0
+            guard pid != ownPID else { continue }
+
+            let windowID = info[kCGWindowNumber as String] as? UInt32 ?? 0
+            let title = (info[kCGWindowName as String] as? String)
+                ?? (info[kCGWindowOwnerName as String] as? String)
+                ?? ""
+            let bundleID = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? ""
+            return HoverWindow(
+                pid: pid,
+                windowId: windowID,
+                bundleId: bundleID,
+                title: title
+            )
+        }
+        return nil
+    }
+
+    /// Window titles from CGWindowList need Screen Recording permission. We
+    /// already have Accessibility, so fetch the title once per window change
+    /// through AX instead of requesting another permission.
+    private func enrich(_ window: HoverWindow, at point: CGPoint) -> HoverWindow {
+        guard window.title.isEmpty else { return window }
+        let system = AXUIElementCreateSystemWide()
+        var element: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(
+            system, Float(point.x), Float(point.y), &element
+        ) == .success, let element else { return window }
+
+        var windowValue: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(
+            element, kAXWindowAttribute as CFString, &windowValue
+        ) == .success, let windowValue else { return window }
+
+        let axWindow = windowValue as! AXUIElement
+        var titleValue: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(
+            axWindow, kAXTitleAttribute as CFString, &titleValue
+        ) == .success else { return window }
+
+        var copy = window
+        copy.title = titleValue as? String ?? ""
+        return copy
+    }
+
+    // MARK: - Activation
+
+    @discardableResult
+    private func activate(_ window: HoverWindow) -> Bool {
+        guard let application = NSRunningApplication(processIdentifier: window.pid) else {
+            axApps.removeValue(forKey: window.pid)
+            axWindows.removeValue(forKey: window.pid)
+            return false
+        }
+
+        if settings.focusWindow {
+            _ = application.activate(options: [.activateAllWindows])
+        }
+
+        let appElement = appElement(pid: window.pid)
+        guard let windowElement = windowElement(app: appElement, matching: window) else {
+            return false
+        }
+
+        if settings.raiseWindow {
+            _ = AXUIElementPerformAction(windowElement, kAXRaiseAction as CFString)
+        }
+        if settings.focusWindow {
+            _ = AXUIElementSetAttributeValue(
+                appElement,
+                kAXFocusedWindowAttribute as CFString,
+                windowElement
+            )
+            _ = AXUIElementSetAttributeValue(
+                appElement,
+                kAXMainWindowAttribute as CFString,
+                windowElement
+            )
+        }
+        return true
+    }
+
+    private func appElement(pid: pid_t) -> AXUIElement {
+        if let cached = axApps[pid] {
+            return cached
+        }
+        let element = AXUIElementCreateApplication(pid)
+        axApps[pid] = element
+        return element
+    }
+
+    private func windows(of pid: pid_t) -> [AXUIElement] {
+        if let cached = axWindows[pid] {
+            return cached
+        }
+        let app = appElement(pid: pid)
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(
+            app, kAXWindowsAttribute as CFString, &value
+        ) == .success, let list = value as? [AXUIElement] else {
+            return []
+        }
+        axWindows[pid] = list
+        return list
+    }
+
+    private func windowElement(app: AXUIElement, matching window: HoverWindow) -> AXUIElement? {
+        let list = windows(of: window.pid)
+        if let match = list.first(where: {
+            !window.title.isEmpty && title(of: $0) == window.title
+        }) {
+            return match
+        }
+        if let match = list.first(where: { windowID(of: $0) == window.windowId }) {
+            return match
+        }
+        return list.first
+    }
+
+    private func title(of element: AXUIElement) -> String {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(
+            element, kAXTitleAttribute as CFString, &value
+        ) == .success else { return "" }
+        return value as? String ?? ""
+    }
+
+    private func windowID(of element: AXUIElement) -> CGWindowID? {
+        guard let axGetWindow else { return nil }
+        var identifier: CGWindowID = 0
+        return axGetWindow(element, &identifier) == .success ? identifier : nil
+    }
+}
+
+private func focusTapCallback(
+    proxy: CGEventTapProxy,
+    type: CGEventType,
+    event: CGEvent,
+    userInfo: UnsafeMutableRawPointer?
+) -> Unmanaged<CGEvent>? {
+    if let userInfo {
+        let service = Unmanaged<FocusService>.fromOpaque(userInfo).takeUnretainedValue()
+        service.handle(type: type, event: event)
+    }
+    return Unmanaged.passUnretained(event)
+}
