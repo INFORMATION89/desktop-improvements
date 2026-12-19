@@ -3,10 +3,10 @@ import SwiftUI
 
 struct SettingsView: View {
     enum Pane: String, CaseIterable, Identifiable, Hashable {
+        case general
         case focus
         case browsers
         case emoji
-        case general
 
         var id: String { rawValue }
 
