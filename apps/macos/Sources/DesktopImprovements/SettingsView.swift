@@ -8,6 +8,7 @@ struct SettingsView: View {
         case browsers
         case emoji
         case layout
+        case wallpaper
 
         var id: String { rawValue }
 
@@ -18,6 +19,7 @@ struct SettingsView: View {
             case .emoji: return "Emoji"
             case .general: return "General"
             case .layout: return "Layout"
+            case .wallpaper: return "Wallpaper"
             }
         }
     }
@@ -62,6 +64,7 @@ struct SettingsView: View {
         case .emoji: EmojiSettingsView()
         case .general: GeneralSettingsView()
         case .layout: LayoutSettingsView()
+        case .wallpaper: WallpaperSettingsView()
         }
     }
 }

@@ -21,6 +21,7 @@ pub struct Config {
     pub emoji: EmojiConfig,
     pub login: LoginConfig,
     pub window: WindowConfig,
+    pub wallpaper: WallpaperConfig,
 }
 
 impl Default for Config {
@@ -31,6 +32,7 @@ impl Default for Config {
             emoji: EmojiConfig::default(),
             login: LoginConfig::default(),
             window: WindowConfig::default(),
+            wallpaper: WallpaperConfig::default(),
         }
     }
 }
@@ -176,6 +178,49 @@ impl Default for WindowConfig {
             intentional_threshold: 24.0,
             edge_margin: 8.0,
             gap: 8.0,
+        }
+    }
+}
+
+/// Which wallpaper is shown: the light or the dark one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SwitchBy {
+    /// Follow the system appearance.
+    Appearance,
+    /// Use the configured day/night times.
+    Time,
+}
+
+/// macOS wallpaper settings. A source is either one picture or a folder.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WallpaperConfig {
+    pub enabled: bool,
+    pub light: String,
+    pub dark: String,
+    pub switch_by: SwitchBy,
+    /// Minutes after midnight when the light wallpaper starts.
+    pub day_start_minutes: u32,
+    /// Minutes after midnight when the dark wallpaper starts.
+    pub night_start_minutes: u32,
+    /// Rotate through the folder every N minutes (0 = never).
+    pub rotate_minutes: u32,
+    /// Pick folder images in a spread-out instead of sequential order.
+    pub shuffle: bool,
+}
+
+impl Default for WallpaperConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            light: String::new(),
+            dark: String::new(),
+            switch_by: SwitchBy::Appearance,
+            day_start_minutes: 7 * 60,
+            night_start_minutes: 19 * 60,
+            rotate_minutes: 0,
+            shuffle: false,
         }
     }
 }

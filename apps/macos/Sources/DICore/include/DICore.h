@@ -44,8 +44,7 @@ char *di_browser_route(const char *url, const char *rules_json,
 uint32_t di_login_plan(bool desired, uint32_t status, bool path_matches);
 char *di_login_settings_url(void);
 
-/* Window keeper (macOS) -------------------------------------------------- */
-typedef struct DiWindowKeeper DiWindowKeeper;
+/* Window keeper (macOS) -------------------------------------------------- */typedef struct DiWindowKeeper DiWindowKeeper;
 
 DiWindowKeeper *di_window_keeper_new(const char *config_json);
 void di_window_keeper_free(DiWindowKeeper *state);
@@ -54,6 +53,12 @@ char *di_window_keeper_observe(DiWindowKeeper *state, const char *frame_json,
                                const char *visible_json);
 char *di_window_arrange(const char *frames_json, const char *bounds_json,
                         double gap);
+
+/* Wallpaper ------------------------------------------------------------- */
+char *di_wallpaper_choose(const char *config_json, uint32_t now_minutes,
+                          uint64_t epoch_minutes, bool is_dark,
+                          const char *light_files_json,
+                          const char *dark_files_json);
 
 #ifdef __cplusplus
 }

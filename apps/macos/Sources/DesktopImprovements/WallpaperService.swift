@@ -1,0 +1,191 @@
+import AppKit
+import Combine
+import DICore
+import Foundation
+
+private struct WallpaperChoicePayload: Decodable {
+    let slot: String
+    let path: String
+    let index: Int
+    let nextRotationMinutes: UInt64
+}
+
+/// Sets the desktop picture on every screen and re-applies it when the theme,
+/// time of day, rotation interval or Space changes.
+///
+/// The light/dark/time/rotation decision is made by the Rust core; this class
+/// only expands folders and calls `NSWorkspace.setDesktopImageURL`.
+final class WallpaperService: ObservableObject {
+    @Published private(set) var lastImage: String?
+    @Published private(set) var lastApplied: Date?
+    @Published private(set) var lastError: String?
+
+    private var settings = WallpaperSettings()
+    private var timer: DispatchSourceTimer?
+    private var themeObserver: NSObjectProtocol?
+    private var spaceObserver: NSObjectProtocol?
+
+    private static let imageExtensions: Set<String> = [
+        "png", "jpg", "jpeg", "heic", "heif", "tif", "tiff", "gif", "bmp",
+    ]
+
+    init() {
+        themeObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("AppleInterfaceThemeChangedNotification"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.applyNow(force: true)
+        }
+
+        spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            // Each Space may keep its own picture; re-apply the current one.
+            self?.reapplyCurrent()
+        }
+    }
+
+    deinit {
+        stop()
+        if let themeObserver {
+            DistributedNotificationCenter.default().removeObserver(themeObserver)
+        }
+        if let spaceObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(spaceObserver)
+        }
+    }
+
+    func apply(settings: WallpaperSettings) {
+        self.settings = settings
+        if settings.enabled {
+            start()
+            applyNow(force: true)
+        } else {
+            stop()
+        }
+    }
+
+    func start() {
+        guard timer == nil else { return }
+        let source = DispatchSource.makeTimerSource(queue: .main)
+        source.schedule(
+            deadline: .now() + .seconds(30),
+            repeating: .seconds(30),
+            leeway: .seconds(5)
+        )
+        source.setEventHandler { [weak self] in
+            self?.applyNow(force: false)
+        }
+        source.resume()
+        timer = source
+    }
+
+    func stop() {
+        timer?.cancel()
+        timer = nil
+    }
+
+    /// Pick the current image and apply it if it changed (or `force`).
+    func applyNow(force: Bool) {
+        guard settings.enabled else { return }
+
+        let now = Date()
+        let components = Calendar.current.dateComponents([.hour, .minute], from: now)
+        let nowMinutes = UInt32((components.hour ?? 0) * 60 + (components.minute ?? 0))
+        let epochMinutes = UInt64(now.timeIntervalSince1970 / 60)
+        let isDark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+
+        let lightFiles = expand(settings.light)
+        let darkFiles = expand(settings.dark)
+
+        let configJSON = encode(settings)
+        let lightJSON = encode(lightFiles)
+        let darkJSON = encode(darkFiles)
+
+        let raw = configJSON.withCString { configPointer in
+            lightJSON.withCString { lightPointer in
+                darkJSON.withCString { darkPointer in
+                    takeString(
+                        di_wallpaper_choose(
+                            configPointer,
+                            nowMinutes,
+                            epochMinutes,
+                            isDark,
+                            lightPointer,
+                            darkPointer
+                        )
+                    )
+                }
+            }
+        }
+
+        guard raw != "null",
+              let data = raw.data(using: .utf8),
+              let choice = try? Core.decoder.decode(WallpaperChoicePayload.self, from: data)
+        else { return }
+
+        guard force || choice.path != lastImage else { return }
+        setWallpaper(choice.path)
+    }
+
+    private func reapplyCurrent() {
+        guard settings.enabled, let lastImage else { return }
+        setWallpaper(lastImage)
+    }
+
+    private func expand(_ source: String) -> [String] {
+        guard !source.isEmpty else { return [] }
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: source, isDirectory: &isDirectory) else {
+            return []
+        }
+        if !isDirectory.boolValue {
+            return [source]
+        }
+        let url = URL(fileURLWithPath: source)
+        let contents = (try? FileManager.default.contentsOfDirectory(
+            at: url,
+            includingPropertiesForKeys: nil
+        )) ?? []
+        return contents
+            .filter { Self.imageExtensions.contains($0.pathExtension.lowercased()) }
+            .map(\.path)
+            .sorted()
+    }
+
+    private func setWallpaper(_ path: String) {
+        guard FileManager.default.fileExists(atPath: path) else {
+            lastError = "The wallpaper file no longer exists."
+            return
+        }
+        lastError = nil
+        let url = URL(fileURLWithPath: path)
+        let options: [NSWorkspace.DesktopImageOptionKey: Any] = [
+            .imageScaling: NSImageScaling.scaleProportionallyUpOrDown.rawValue,
+            .allowClipping: true,
+        ]
+        for screen in NSScreen.screens {
+            do {
+                try NSWorkspace.shared.setDesktopImageURL(
+                    url,
+                    for: screen,
+                    options: options
+                )
+            } catch {
+                lastError = error.localizedDescription
+            }
+        }
+        lastImage = path
+        lastApplied = Date()
+    }
+
+    private func encode<T: Encodable>(_ value: T) -> String {
+        guard let data = try? Core.encoder.encode(value),
+              let text = String(data: data, encoding: .utf8)
+        else { return "null" }
+        return text
+    }
+}

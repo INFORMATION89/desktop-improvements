@@ -9,6 +9,7 @@ struct AppConfig: Codable, Equatable {
     var emoji = EmojiSettings()
     var login = LoginSettings()
     var window = WindowSettings()
+    var wallpaper = WallpaperSettings()
 }
 
 struct FocusSettings: Codable, Equatable {
@@ -62,4 +63,30 @@ struct WindowSettings: Codable, Equatable {
     var intentionalThreshold = 24.0
     var edgeMargin = 8.0
     var gap = 8.0
+}
+
+enum WallpaperSwitch: String, Codable, CaseIterable, Identifiable {
+    case appearance
+    case time
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .appearance: return "Appearance"
+        case .time: return "Time of day"
+        }
+    }
+}
+
+/// Mirrors `di_core::config::WallpaperConfig`.
+struct WallpaperSettings: Codable, Equatable {
+    var enabled = false
+    var light = ""
+    var dark = ""
+    var switchBy: WallpaperSwitch = .appearance
+    var dayStartMinutes: UInt32 = 7 * 60
+    var nightStartMinutes: UInt32 = 19 * 60
+    var rotateMinutes: UInt32 = 0
+    var shuffle = false
 }

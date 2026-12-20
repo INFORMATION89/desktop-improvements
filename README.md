@@ -46,6 +46,14 @@ Loop or Raycast – avoid enabling it while those are doing automatic layout.
 The geometry decisions live in Rust (`crates/di-core/src/window.rs`) and are
 unit-tested; the Accessibility work stays in Swift.
 
+## Wallpaper (macOS)
+
+Set a light and a dark desktop picture (one image or a folder), switch between
+them by system appearance or time of day, and rotate folder images on an
+interval. It applies to every screen and re-applies when you change Space.
+Selection logic lives in Rust (`crates/di-core/src/wallpaper.rs`); the shell
+only expands folders and calls `NSWorkspace.setDesktopImageURL`.
+
 ## Architecture
 
 ```
@@ -171,6 +179,16 @@ preserve_maximized = true
 drift_tolerance = 8
 intentional_threshold = 24
 gap = 8
+
+[wallpaper]
+enabled = false
+light = ""
+dark = ""
+switch_by = "appearance"   # or "time"
+day_start_minutes = 420
+night_start_minutes = 1140
+rotate_minutes = 0
+shuffle = false
 ```
 
 ## Permissions

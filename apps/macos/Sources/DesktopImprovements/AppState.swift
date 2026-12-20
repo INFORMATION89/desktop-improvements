@@ -13,6 +13,7 @@ final class AppState: ObservableObject {
     let browser = BrowserService()
     let emoji = EmojiService()
     let windowKeeper = WindowKeeperService()
+    let wallpaper = WallpaperService()
 
     private var cancellables = Set<AnyCancellable>()
     private var pendingPersist: DispatchWorkItem?
@@ -24,6 +25,7 @@ final class AppState: ObservableObject {
         focus.start()
         emoji.apply(settings: config.emoji)
         windowKeeper.apply(settings: config.window)
+        wallpaper.apply(settings: config.wallpaper)
         // Self-heal the login item on every launch, even if the user never
         // opens settings.
         login.reconcile(desired: config.login.launchAtLogin)
@@ -35,7 +37,8 @@ final class AppState: ObservableObject {
                 with: emoji.objectWillChange,
                 login.objectWillChange,
                 browser.objectWillChange,
-                windowKeeper.objectWillChange
+                windowKeeper.objectWillChange,
+                wallpaper.objectWillChange
             )
             .sink { [weak self] _ in
                 self?.objectWillChange.send()
@@ -93,6 +96,7 @@ final class AppState: ObservableObject {
         focus.apply(settings: config.focus)
         emoji.apply(settings: config.emoji)
         windowKeeper.apply(settings: config.window)
+        wallpaper.apply(settings: config.wallpaper)
         // … but disk writes and login-item reconciliation are debounced.
         pendingPersist?.cancel()
         let work = DispatchWorkItem { [weak self] in

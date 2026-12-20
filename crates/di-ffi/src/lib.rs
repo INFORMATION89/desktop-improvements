@@ -8,10 +8,11 @@
 //! `apps/macos/Sources/DICore/include/DICore.h`; keep the two in sync.
 
 use di_core::browser::{route, BrowserRule};
-use di_core::config::{Config, FocusConfig, WindowConfig};
+use di_core::config::{Config, FocusConfig, WallpaperConfig, WindowConfig};
 use di_core::emoji::{expand, EmojiOptions};
 use di_core::focus::{FocusAction, FocusState, Point, WindowInfo};
 use di_core::login::{plan, LoginStatus};
+use di_core::wallpaper::choose as choose_wallpaper;
 use di_core::window::{arrange, Rect, WindowDecision, WindowKeeper};
 use serde_json::json;
 use std::ffi::{c_char, CStr, CString};
@@ -321,6 +322,43 @@ pub extern "C" fn di_window_arrange(
         None => Vec::new(),
     };
     output(serde_json::to_string(&arranged).unwrap_or_else(|_| "[]".into()))
+}
+
+// ---------------------------------------------------------------------------
+// Wallpaper
+// ---------------------------------------------------------------------------
+
+/// Returns a `WallpaperChoice` JSON object or `null`.
+#[no_mangle]
+pub extern "C" fn di_wallpaper_choose(
+    config_json: *const c_char,
+    now_minutes: u32,
+    epoch_minutes: u64,
+    is_dark: bool,
+    light_files_json: *const c_char,
+    dark_files_json: *const c_char,
+) -> *mut c_char {
+    let config = input(config_json)
+        .and_then(|text| serde_json::from_str::<WallpaperConfig>(&text).ok())
+        .unwrap_or_default();
+    let light_files: Vec<String> = input(light_files_json)
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+    let dark_files: Vec<String> = input(dark_files_json)
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+
+    match choose_wallpaper(
+        &config,
+        now_minutes,
+        epoch_minutes,
+        is_dark,
+        &light_files,
+        &dark_files,
+    ) {
+        Some(choice) => output(serde_json::to_string(&choice).unwrap_or_else(|_| "null".into())),
+        None => output("null".to_string()),
+    }
 }
 
 // ---------------------------------------------------------------------------
