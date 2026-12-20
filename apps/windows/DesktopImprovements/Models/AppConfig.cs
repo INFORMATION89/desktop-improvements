@@ -67,7 +67,6 @@ public sealed class BrowserConfig
 {
     public bool Enabled { get; set; } = true;
     public string? DefaultBrowser { get; set; }
-    public bool ShowPicker { get; set; } = true;
     public List<BrowserRule> Rules { get; set; } = new();
 }
 

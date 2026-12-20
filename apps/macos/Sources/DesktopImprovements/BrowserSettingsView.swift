@@ -78,7 +78,7 @@ struct BrowserSettingsView: View {
                             .font(.caption)
                         }
                     }
-                    .padding(.vertical, 2)
+                    .padding(.vertical, Metrics.spacingXS)
                 }
 
                 HStack {

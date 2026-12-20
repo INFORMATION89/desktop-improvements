@@ -97,8 +97,6 @@ pub struct BrowserConfig {
     pub enabled: bool,
     /// Bundle id (macOS) or executable path (Windows) used when no rule matches.
     pub default_browser: Option<String>,
-    /// Ask which browser to use instead of routing silently.
-    pub show_picker: bool,
     pub rules: Vec<BrowserRule>,
 }
 
@@ -107,7 +105,6 @@ impl Default for BrowserConfig {
         Self {
             enabled: true,
             default_browser: None,
-            show_picker: true,
             rules: Vec::new(),
         }
     }

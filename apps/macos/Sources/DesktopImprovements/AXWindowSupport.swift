@@ -20,3 +20,17 @@ func axWindowID(of element: AXUIElement) -> CGWindowID? {
     var identifier: CGWindowID = 0
     return axGetWindowFunction(element, &identifier) == .success ? identifier : nil
 }
+
+/// Checked downcast of a raw Accessibility attribute value.
+///
+/// Swift refuses `as?` for Core Foundation types, so verify the type id and
+/// then reinterpret the pointer.
+func axElement(_ value: CFTypeRef) -> AXUIElement? {
+    guard CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+    return unsafeBitCast(value, to: AXUIElement.self)
+}
+
+func axValue(_ value: CFTypeRef) -> AXValue? {
+    guard CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
+    return unsafeBitCast(value, to: AXValue.self)
+}

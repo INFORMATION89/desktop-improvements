@@ -1,52 +1,62 @@
 # UI audit
 
-Scope: the macOS SwiftUI shell (menu bar item, Settings window and its four
-tabs).
+Scope: the macOS SwiftUI shell (menu bar item and the six Settings panes:
+General, Focus, Browsers, Emoji, Layout, Wallpaper).
 
 ## Summary
 
-The interface uses only native SwiftUI controls: `TabView`, `Form`,
-`LabeledContent`, `Toggle`, `Slider`, `Picker`, `TextField`, `Button` and
-`Label`. There are no custom-drawn controls, hex colours or bespoke fonts.
+The interface uses native SwiftUI controls only: `Form`, `LabeledContent`,
+`Toggle`, `Slider`, `Stepper`, `Picker`, `DatePicker`, `TextField`, `Button`,
+`Menu` and `Label`. There are no custom-drawn controls, hex colours or bespoke
+fonts. The window title bar is transparent and the pane switcher is a native
+segmented `Picker`.
 
-## Fixed in this pass
+## Findings and fixes
 
 | Finding | Fix |
 | --- | --- |
-| Stepped sliders drew a tick for every millisecond | Continuous sliders; values are rounded in code |
-| Fixed label widths (`58`, `150`) | Intrinsic sizing |
-| `TextEditor` used for short lists | Vertical `TextField` with `lineLimit` |
-| Extra `padding(12)` around the `TabView` | Removed; `Form` supplies standard margins |
-| "Grant…" buttons stayed visible after granting | Hidden once the permission is granted |
-| `HStack` + `Spacer` status rows | `LabeledContent` |
-| Parenthetical explanations in headers | Section footers |
-| Opaque window background | Opaque content area; the sidebar keeps the system's native vibrant material. Full-window glass was removed because it hurt contrast and is not the HIG pattern |
-| Settings window buried after closing System Settings | Re-fronted when the app becomes active |
-| Linked binary recorded `sdk 14.0` | Explicit `-platform_version … 26.5`, so macOS applies the current design |
+| Pane switcher silently missing in the retained window | Segmented picker in the content; SwiftUI does not populate a manually created `NSWindow`'s toolbar |
+| Force casts (`as!`) in Accessibility code | Checked type-id helpers (`axElement`, `axValue`) with one controlled bit-cast |
+| Magic numbers spread across views and services | `Metrics.swift` (4 pt spacing scale, timing constants); `FRAME_EPSILON` in the Rust geometry |
+| Dead config `show_picker` in Rust, Swift and C# | Removed |
+| Wallpaper payload decoded unused fields | Reduced to the fields used; light/dark mode is shown in the UI |
+| Full-window glass hurt contrast | Opaque content; vibrancy only where the system uses it |
+| Title bar had its own background | `titlebarAppearsTransparent` |
+| Stepped sliders drew a tick per millisecond | Continuous sliders, values rounded in code |
+| Fixed label widths | Intrinsic sizing |
+| `TextEditor` for short lists | Vertical `TextField` with `lineLimit` |
+| Permission buttons stayed after granting | Hidden once granted; status lives in General |
 
 ## HIG check
 
-- Controls: native SwiftUI, standard sizes and styles.
-- Typography: semantic system styles only (`.title3` for the emoji preview,
-  `.caption` for footnotes).
-- Colour: system colours (`.green`, `.orange`, `.red`, `.secondary`); no literal
-  RGB values.
-- Spacing: supplied by `Form` and `Section`; no magic numbers left.
-- Icons: SF Symbols only.
-- Accessibility: every control has a text label; the icon-only remove button
-  has an `accessibilityLabel`; materials respect Reduce Transparency and
-  Increase Contrast automatically.
-- Keyboard: standard focus traversal; no gesture-only actions.
-- Dark mode: semantic colours and materials only.
+- **Controls**: native SwiftUI, standard sizes and styles.
+- **Typography**: semantic styles only (`.title3`, `.caption`, `.body`).
+- **Colour**: system colours (`.green`, `.orange`, `.red`, `.secondary`,
+  `.windowBackgroundColor`); no literal RGB values.
+- **Spacing**: 4 pt scale in `Metrics`, plus `Form`/`Section` layout.
+- **Icons**: SF Symbols only.
+- **Accessibility**: every control has a label; the icon-only remove button has
+  an `accessibilityLabel`; materials respect Reduce Transparency and Increase
+  Contrast; the window animation respects Reduce Motion.
+- **Keyboard**: standard focus traversal; no gesture-only actions.
+- **Dark mode**: semantic colours and materials only.
+- **Settings window**: numbered panes behind one switcher, last pane restored.
+
+Known deviation: the pane switcher is in the content rather than the window
+toolbar. HIG prefers a toolbar for settings panes, but a SwiftUI toolbar is not
+installed when the window is created manually (needed so System Settings
+cannot dismiss it).
 
 ## Remaining notes
 
-- The activation counter is diagnostic; it could move behind an "Advanced"
-  disclosure if the tab feels busy.
-- A browser rule row combines native controls; a `Table` would scale better
-  with many rules but is heavier for the small counts expected here.
-- The app is ad-hoc signed, so macOS ties Accessibility/Input Monitoring grants
-  to the exact build. Rebuilding requires granting again; a Developer ID
-  certificate would remove that.
-- Liquid Glass for standard controls comes from linking against the current
-  SDK. Custom surfaces can additionally use `.glassEffect()` on macOS 26+.
+- The Windows WinUI shell is written but unverified on macOS; it must be built
+  on Windows.
+- `FocusService` and `WindowKeeperService` both keep their own per-process AX
+  app cache. The low-level helpers are shared, but the caches are not.
+- Slider ranges (2–30 pt drift, 5–1440 min rotation, …) are domain choices, not
+  layout magic numbers.
+- Apple does not publish the tiled-window margin size; the app uses 8 pt and
+  follows the `EnableTiledWindowMargins` preference for on/off.
+- Window matching uses the private `_AXUIElementGetWindow` symbol when
+  available, with a title fallback.
+- The local signing identity is self-signed and only valid on this machine.

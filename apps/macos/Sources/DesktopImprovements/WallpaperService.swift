@@ -6,8 +6,6 @@ import Foundation
 private struct WallpaperChoicePayload: Decodable {
     let slot: String
     let path: String
-    let index: Int
-    let nextRotationMinutes: UInt64
 }
 
 /// Sets the desktop picture on every screen and re-applies it when the theme,
@@ -17,6 +15,7 @@ private struct WallpaperChoicePayload: Decodable {
 /// only expands folders and calls `NSWorkspace.setDesktopImageURL`.
 final class WallpaperService: ObservableObject {
     @Published private(set) var lastImage: String?
+    @Published private(set) var lastSlot: String?
     @Published private(set) var lastApplied: Date?
     @Published private(set) var lastError: String?
 
@@ -72,9 +71,9 @@ final class WallpaperService: ObservableObject {
         guard timer == nil else { return }
         let source = DispatchSource.makeTimerSource(queue: .main)
         source.schedule(
-            deadline: .now() + .seconds(30),
-            repeating: .seconds(30),
-            leeway: .seconds(5)
+            deadline: .now() + .seconds(Metrics.wallpaperPollSeconds),
+            repeating: .seconds(Metrics.wallpaperPollSeconds),
+            leeway: .seconds(Metrics.wallpaperPollLeewaySeconds)
         )
         source.setEventHandler { [weak self] in
             self?.applyNow(force: false)
@@ -128,6 +127,7 @@ final class WallpaperService: ObservableObject {
         else { return }
 
         guard force || choice.path != lastImage else { return }
+        lastSlot = choice.slot
         setWallpaper(choice.path)
     }
 

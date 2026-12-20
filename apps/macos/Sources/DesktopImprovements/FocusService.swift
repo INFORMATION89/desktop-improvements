@@ -20,6 +20,12 @@ private struct FocusActionPayload: Decodable {
     let reason: String?
 }
 
+/// Virtual key codes used by the focus engine.
+private enum KeyCode {
+    static let leftControl: Int64 = 59
+    static let rightControl: Int64 = 62
+}
+
 /// Event-driven replacement for AutoRaise's polling loop.
 ///
 /// A listen-only event tap sees pointer movement immediately, the Rust engine
@@ -236,12 +242,12 @@ final class FocusService: ObservableObject {
             handle(action: callCoreClick(hit: hit))
         case .keyDown:
             let code = event.getIntegerValueField(.keyboardEventKeycode)
-            if code == 59 || code == 62 { // left / right control
+            if code == KeyCode.leftControl || code == KeyCode.rightControl {
                 setControlHeld(true)
             }
         case .keyUp:
             let code = event.getIntegerValueField(.keyboardEventKeycode)
-            if code == 59 || code == 62 {
+            if code == KeyCode.leftControl || code == KeyCode.rightControl {
                 setControlHeld(false)
             }
         default:
@@ -264,7 +270,7 @@ final class FocusService: ObservableObject {
         lastHit = nil
         Diagnostics.log("space-changed")
         updateSuppression()
-        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(250)) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(Metrics.spaceChangeSettleMs)) { [weak self] in
             self?.spaceSuppressed = false
             self?.updateSuppression()
         }
@@ -298,7 +304,7 @@ final class FocusService: ObservableObject {
             // Put the engine back where it was so a later tick can retry,
             // but back off so a failing AX call cannot spin.
             pushFocusedToCore(currentFocused)
-            retryNotBefore = nowMs() + 300
+            retryNotBefore = nowMs() + Metrics.focusRetryDelayMs
         }
     }
 
@@ -433,8 +439,8 @@ final class FocusService: ObservableObject {
         guard settings.warpX > 0 || settings.warpY > 0, let frame else {
             return
         }
-        let x = frame.minX + frame.width * CGFloat(settings.warpX > 0 ? settings.warpX : 0.5)
-        let y = frame.minY + frame.height * CGFloat(settings.warpY > 0 ? settings.warpY : 0.5)
+        let x = frame.minX + frame.width * CGFloat(settings.warpX > 0 ? settings.warpX : Metrics.warpCenter)
+        let y = frame.minY + frame.height * CGFloat(settings.warpY > 0 ? settings.warpY : Metrics.warpCenter)
         let target = CGPoint(x: x, y: y)
         CGWarpMouseCursorPosition(target)
         lastCursor = target
@@ -479,7 +485,7 @@ final class FocusService: ObservableObject {
             element, kAXWindowAttribute as CFString, &windowValue
         ) == .success, let windowValue else { return window }
 
-        let axWindow = windowValue as! AXUIElement
+        guard let axWindow = axElement(windowValue) else { return window }
         var titleValue: CFTypeRef?
         guard AXUIElementCopyAttributeValue(
             axWindow, kAXTitleAttribute as CFString, &titleValue
@@ -541,7 +547,7 @@ final class FocusService: ObservableObject {
         }
         let element = AXUIElementCreateApplication(pid)
         // Never let an unresponsive app block our main thread.
-        AXUIElementSetMessagingTimeout(element, 0.25)
+        AXUIElementSetMessagingTimeout(element, Metrics.axMessagingTimeout)
         axApps[pid] = element
         return element
     }

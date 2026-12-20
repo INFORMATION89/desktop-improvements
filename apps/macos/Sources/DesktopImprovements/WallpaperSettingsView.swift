@@ -115,6 +115,9 @@ struct WallpaperSettingsView: View {
                         value: URL(fileURLWithPath: image).lastPathComponent
                     )
                 }
+                if let slot = app.wallpaper.lastSlot {
+                    LabeledContent("Mode", value: slot == "dark" ? "Dark" : "Light")
+                }
                 if let applied = app.wallpaper.lastApplied {
                     LabeledContent(
                         "Applied",

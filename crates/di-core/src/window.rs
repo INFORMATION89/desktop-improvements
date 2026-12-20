@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 
 /// Fraction of the visible frame that counts as "maximized".
 const MAXIMIZE_FRACTION: f64 = 0.95;
+/// Frames closer than this are considered identical.
+const FRAME_EPSILON: f64 = 0.5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Rect {
@@ -123,7 +125,7 @@ impl WindowKeeper {
             let deviation = frame.deviation(target);
 
             if self.maximized {
-                if deviation <= 0.5 {
+                if deviation <= FRAME_EPSILON {
                     return WindowDecision::Keep;
                 }
                 let changed = previous
@@ -157,7 +159,7 @@ impl WindowKeeper {
                     return WindowDecision::Keep;
                 }
                 self.maximized = true;
-                return if deviation > 0.5 {
+                return if deviation > FRAME_EPSILON {
                     WindowDecision::Snap { frame: target }
                 } else {
                     WindowDecision::Keep
@@ -170,7 +172,7 @@ impl WindowKeeper {
         }
 
         let clamped = frame.clamped(target);
-        if clamped.deviation(frame) > 0.5 {
+        if clamped.deviation(frame) > FRAME_EPSILON {
             WindowDecision::Clamp { frame: clamped }
         } else {
             WindowDecision::Keep

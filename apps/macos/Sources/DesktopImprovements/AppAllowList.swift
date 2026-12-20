@@ -13,7 +13,7 @@ struct AppAllowList: View {
                 if let icon = icon(for: bundleID) {
                     Image(nsImage: icon)
                         .resizable()
-                        .frame(width: 16, height: 16)
+                        .frame(width: Metrics.appIconSize, height: Metrics.appIconSize)
                 } else {
                     Image(systemName: "app")
                 }

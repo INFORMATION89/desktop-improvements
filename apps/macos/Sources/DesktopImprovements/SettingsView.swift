@@ -37,13 +37,13 @@ struct SettingsView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .padding(.horizontal, 12)
-            .padding(.top, 12)
-            .padding(.bottom, 4)
+            .padding(.horizontal, Metrics.spacingL)
+            .padding(.top, Metrics.spacingM)
+            .padding(.bottom, Metrics.spacingS)
 
             detail
         }
-        .frame(minWidth: 560, minHeight: 420)
+        .frame(minWidth: Metrics.contentMinWidth, minHeight: Metrics.contentMinHeight)
         .onChange(of: app.config) { _, _ in
             app.apply()
         }

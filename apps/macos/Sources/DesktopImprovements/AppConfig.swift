@@ -32,7 +32,6 @@ struct FocusSettings: Codable, Equatable {
 struct BrowserSettings: Codable, Equatable {
     var enabled = true
     var defaultBrowser: String? = nil
-    var showPicker = true
     var rules: [BrowserRuleSettings] = []
 }
 

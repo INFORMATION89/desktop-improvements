@@ -32,8 +32,9 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         window.styleMask = [.titled, .closable, .miniaturizable]
         window.isReleasedWhenClosed = false
         window.isRestorable = false
-        window.setContentSize(NSSize(width: 720, height: 520))
-        window.contentMinSize = NSSize(width: 680, height: 480)
+        window.titlebarAppearsTransparent = true
+        window.setContentSize(NSSize(width: Metrics.windowDefaultWidth, height: Metrics.windowDefaultHeight))
+        window.contentMinSize = NSSize(width: Metrics.windowMinWidth, height: Metrics.windowMinHeight)
         window.center()
         window.delegate = self
         self.window = window

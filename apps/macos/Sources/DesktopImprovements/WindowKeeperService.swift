@@ -82,9 +82,9 @@ final class WindowKeeperService: ObservableObject {
         }
         let source = DispatchSource.makeTimerSource(queue: .main)
         source.schedule(
-            deadline: .now() + .milliseconds(250),
-            repeating: .milliseconds(250),
-            leeway: .milliseconds(50)
+            deadline: .now() + .milliseconds(Metrics.keeperPollMs),
+            repeating: .milliseconds(Metrics.keeperPollMs),
+            leeway: .milliseconds(Metrics.keeperPollLeewayMs)
         )
         source.setEventHandler { [weak self] in
             self?.tick()
@@ -101,8 +101,8 @@ final class WindowKeeperService: ObservableObject {
             ) { [weak self] _ in
                 DispatchQueue.main.async {
                     guard let self else { return }
-                    self.suppressCorrectionsUntil = self.nowMs() + 500
-                    DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(520)) {
+                    self.suppressCorrectionsUntil = self.nowMs() + Metrics.keeperPostDropGraceMs
+                    DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(Metrics.keeperPostDropTickMs)) {
                         [weak self] in
                         self?.tick()
                     }
@@ -196,7 +196,7 @@ final class WindowKeeperService: ObservableObject {
         guard let keeper else { return }
 
         let now = nowMs()
-        if let applied = lastApplied, now &- applied.at < 400 {
+        if let applied = lastApplied, now &- applied.at < Metrics.keeperApplyGuardMs {
             return
         }
 
@@ -236,12 +236,15 @@ final class WindowKeeperService: ObservableObject {
             return
         }
 
-        // Same shape as Loop's window animation: 0.3 s ease-out cubic,
+        // Same shape as Loop's window animation: a 0.3 s ease-out cubic,
         // stepped at the display refresh rate, rounded, and only writing
         // frames that actually changed.
-        let duration: Double = 0.3
-        let refreshRate = max(60, NSScreen.main?.maximumFramesPerSecond ?? 60)
-        let intervalMs = max(8, Int((1000.0 / Double(refreshRate)).rounded()))
+        let duration = Metrics.animationDuration
+        let refreshRate = max(Metrics.minimumRefreshRate, NSScreen.main?.maximumFramesPerSecond ?? Metrics.minimumRefreshRate)
+        let intervalMs = max(
+            Metrics.animationMinimumIntervalMs,
+            Int((1000.0 / Double(refreshRate)).rounded())
+        )
         let steps = max(1, Int((duration * 1000.0) / Double(intervalMs)))
         var step = 0
         var lastFrame = start
@@ -250,7 +253,7 @@ final class WindowKeeperService: ObservableObject {
         timer.schedule(
             deadline: .now() + .milliseconds(intervalMs),
             repeating: .milliseconds(intervalMs),
-            leeway: .milliseconds(1)
+            leeway: .milliseconds(Metrics.animationLeewayMs)
         )
         timer.setEventHandler { [weak self] in
             guard let self else { return }
@@ -269,7 +272,7 @@ final class WindowKeeperService: ObservableObject {
                 width: (start.width + (target.width - start.width) * eased).rounded(),
                 height: (start.height + (target.height - start.height) * eased).rounded()
             )
-            if frame.deviation(from: lastFrame) >= 1.0 {
+            if frame.deviation(from: lastFrame) >= Metrics.animationMinimumFrameDelta {
                 self.apply(frame, to: window)
                 lastFrame = frame
             }
@@ -308,7 +311,7 @@ final class WindowKeeperService: ObservableObject {
             return cached
         }
         let element = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(element, 0.25)
+        AXUIElementSetMessagingTimeout(element, Metrics.axMessagingTimeout)
         axApps[pid] = element
         return element
     }
@@ -317,8 +320,8 @@ final class WindowKeeperService: ObservableObject {
         for attribute in [kAXFocusedWindowAttribute, kAXMainWindowAttribute] {
             var value: CFTypeRef?
             if AXUIElementCopyAttributeValue(app, attribute as CFString, &value) == .success,
-               let value {
-                return (value as! AXUIElement)
+               let value, let window = axElement(value) {
+                return window
             }
         }
         return nil
@@ -374,8 +377,10 @@ final class WindowKeeperService: ObservableObject {
 
         var point = CGPoint.zero
         var size = CGSize.zero
-        guard AXValueGetValue(positionValue as! AXValue, .cgPoint, &point),
-              AXValueGetValue(sizeValue as! AXValue, .cgSize, &size)
+        guard let position = axValue(positionValue),
+              let sizeAX = axValue(sizeValue),
+              AXValueGetValue(position, .cgPoint, &point),
+              AXValueGetValue(sizeAX, .cgSize, &size)
         else { return nil }
         return CGRect(origin: point, size: size)
     }
