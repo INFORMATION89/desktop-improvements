@@ -33,6 +33,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         window.isRestorable = false
         window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
         window.setContentSize(NSSize(width: Metrics.windowDefaultWidth, height: Metrics.windowDefaultHeight))
         window.contentMinSize = NSSize(width: Metrics.windowMinWidth, height: Metrics.windowMinHeight)
         window.center()
