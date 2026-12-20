@@ -66,6 +66,33 @@ struct WallpaperSettingsView: View {
         return items
     }
 
+    @ViewBuilder
+    private var statusLine: some View {
+        if let image = app.wallpaper.lastImage {
+            HStack(spacing: Metrics.spacingXS) {
+                Text(URL(fileURLWithPath: image).lastPathComponent)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if let slot = app.wallpaper.lastSlot {
+                    Text("·")
+                    Text(slot == "dark" ? "Dark" : "Light")
+                }
+                Spacer()
+                if let applied = app.wallpaper.lastApplied {
+                    Text(applied, style: .time)
+                        .monospacedDigit()
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+        if let error = app.wallpaper.lastError {
+            Text(error)
+                .font(.caption)
+                .foregroundStyle(.red)
+        }
+    }
+
     private func isFolder(_ path: String) -> Bool {
         var isDirectory: ObjCBool = false
         return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory)
@@ -82,6 +109,7 @@ struct WallpaperSettingsView: View {
                         app.wallpaper.select(path: path)
                     }
                 }
+                statusLine
             } footer: {
                 Text("Sets the desktop picture on every screen and re-applies it when you change Space.")
             }
@@ -156,31 +184,6 @@ struct WallpaperSettingsView: View {
                 }
             }
 
-            Section {
-                Button("Apply now") {
-                    app.wallpaper.apply(settings: app.config.wallpaper)
-                }
-                if let image = app.wallpaper.lastImage {
-                    LabeledContent(
-                        "Current",
-                        value: URL(fileURLWithPath: image).lastPathComponent
-                    )
-                }
-                if let slot = app.wallpaper.lastSlot {
-                    LabeledContent("Mode", value: slot == "dark" ? "Dark" : "Light")
-                }
-                if let applied = app.wallpaper.lastApplied {
-                    LabeledContent(
-                        "Applied",
-                        value: applied.formatted(date: .omitted, time: .standard)
-                    )
-                }
-                if let error = app.wallpaper.lastError {
-                    Text(error)
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                }
-            }
         }
         .formStyle(.grouped)
         .onAppear {
