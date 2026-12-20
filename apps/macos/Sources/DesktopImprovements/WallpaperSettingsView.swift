@@ -138,20 +138,39 @@ struct WallpaperSettingsView: View {
         _ title: String,
         keyPath: WritableKeyPath<WallpaperSettings, String>
     ) -> some View {
-        LabeledContent(title) {
+        let path = app.config.wallpaper[keyPath: keyPath]
+        let summary = sourceSummary(for: path)
+        return LabeledContent(title) {
             HStack {
-                TextField(
-                    "Picture or folder",
-                    text: Binding(
-                        get: { app.config.wallpaper[keyPath: keyPath] },
-                        set: { app.config.wallpaper[keyPath: keyPath] = $0 }
-                    )
-                )
+                Image(systemName: summary.icon)
+                    .foregroundStyle(.secondary)
+                Text(summary.label)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .foregroundStyle(.secondary)
+                    .help(path)
+                Spacer()
                 Button("Choose…") {
                     choose(keyPath: keyPath)
                 }
             }
         }
+    }
+
+    /// `Parent/Name` for the source, with a folder or picture icon.
+    private func sourceSummary(for path: String) -> (icon: String, label: String) {
+        guard !path.isEmpty else { return ("questionmark", "None") }
+        let url = URL(fileURLWithPath: path).standardizedFileURL
+        var isDirectory: ObjCBool = false
+        let exists = FileManager.default.fileExists(
+            atPath: url.path,
+            isDirectory: &isDirectory
+        )
+        let name = url.lastPathComponent
+        let parent = url.deletingLastPathComponent().lastPathComponent
+        let label = parent.isEmpty ? name : "\(parent)/\(name)"
+        let icon = exists && isDirectory.boolValue ? "folder" : "photo"
+        return (icon, label)
     }
 
     private func choose(keyPath: WritableKeyPath<WallpaperSettings, String>) {

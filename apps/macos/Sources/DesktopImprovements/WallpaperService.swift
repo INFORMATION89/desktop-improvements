@@ -61,7 +61,11 @@ final class WallpaperService: ObservableObject {
         self.settings = settings
         if settings.enabled {
             start()
-            applyNow(force: true)
+            // AppState may still be initializing here; wait until the app
+            // exists before touching appearances or the desktop.
+            DispatchQueue.main.async { [weak self] in
+                self?.applyNow(force: true)
+            }
         } else {
             stop()
         }
@@ -95,7 +99,14 @@ final class WallpaperService: ObservableObject {
         let components = Calendar.current.dateComponents([.hour, .minute], from: now)
         let nowMinutes = UInt32((components.hour ?? 0) * 60 + (components.minute ?? 0))
         let epochMinutes = UInt64(now.timeIntervalSince1970 / 60)
-        let isDark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+
+        let isDark: Bool
+        if let application = NSApp {
+            isDark = application.effectiveAppearance
+                .bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        } else {
+            isDark = UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark"
+        }
 
         let lightFiles = expand(settings.light)
         let darkFiles = expand(settings.dark)

@@ -29,19 +29,12 @@ struct SettingsView: View {
     @AppStorage("settings.selectedPane") private var storedPane = Pane.focus.rawValue
 
     var body: some View {
-        VStack(spacing: 0) {
-            Picker("Settings pane", selection: $selection) {
-                ForEach(Pane.allCases) { pane in
-                    Text(pane.title).tag(pane)
-                }
+        TabView(selection: $selection) {
+            ForEach(Pane.allCases) { pane in
+                content(for: pane)
+                    .tabItem { Text(pane.title) }
+                    .tag(pane)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(.horizontal, Metrics.spacingL)
-            .padding(.top, Metrics.spacingXS)
-            .padding(.bottom, Metrics.spacingS)
-
-            detail
         }
         .ignoresSafeArea(.container, edges: .top)
         .frame(minWidth: Metrics.contentMinWidth, minHeight: Metrics.contentMinHeight)
@@ -57,8 +50,8 @@ struct SettingsView: View {
     }
 
     @ViewBuilder
-    private var detail: some View {
-        switch selection {
+    private func content(for pane: Pane) -> some View {
+        switch pane {
         case .focus: FocusSettingsView()
         case .browsers: BrowserSettingsView()
         case .emoji: EmojiSettingsView()

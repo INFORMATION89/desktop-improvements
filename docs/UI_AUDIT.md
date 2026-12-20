@@ -5,17 +5,17 @@ General, Focus, Browsers, Emoji, Layout, Wallpaper).
 
 ## Summary
 
-The interface uses native SwiftUI controls only: `Form`, `LabeledContent`,
-`Toggle`, `Slider`, `Stepper`, `Picker`, `DatePicker`, `TextField`, `Button`,
-`Menu` and `Label`. There are no custom-drawn controls, hex colours or bespoke
-fonts. The window title bar is transparent and the pane switcher is a native
-segmented `Picker`.
+The interface uses native SwiftUI controls only: `TabView`, `Form`,
+`LabeledContent`, `Toggle`, `Slider`, `Stepper`, `Picker`, `DatePicker`,
+`TextField`, `Button`, `Menu` and `Label`. There are no custom-drawn controls,
+hex colours or bespoke fonts. The window title bar is transparent and the pane
+switcher is a native `TabView` with text tabs.
 
 ## Findings and fixes
 
 | Finding | Fix |
 | --- | --- |
-| Pane switcher silently missing in the retained window | Segmented picker in the content; SwiftUI does not populate a manually created `NSWindow`'s toolbar |
+| Pane switcher silently missing in the retained window | Native `TabView` pill tabs in the content; SwiftUI does not populate a manually created `NSWindow`'s toolbar |
 | Force casts (`as!`) in Accessibility code | Checked type-id helpers (`axElement`, `axValue`) with one controlled bit-cast |
 | Magic numbers spread across views and services | `Metrics.swift` (4 pt spacing scale, timing constants); `FRAME_EPSILON` in the Rust geometry |
 | Dead config `show_picker` in Rust, Swift and C# | Removed |
@@ -42,10 +42,10 @@ segmented `Picker`.
 - **Dark mode**: semantic colours and materials only.
 - **Settings window**: numbered panes behind one switcher, last pane restored.
 
-Known deviation: the pane switcher is in the content rather than the window
-toolbar. HIG prefers a toolbar for settings panes, but a SwiftUI toolbar is not
-installed when the window is created manually (needed so System Settings
-cannot dismiss it).
+Known deviation: the pane switcher is a `TabView` at the top of the content
+rather than in the window toolbar. HIG prefers a toolbar for settings panes,
+but a SwiftUI toolbar is not installed when the window is created manually
+(needed so System Settings cannot dismiss it).
 
 ## Remaining notes
 
