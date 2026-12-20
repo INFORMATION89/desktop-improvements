@@ -18,17 +18,25 @@ final class WallpaperService: ObservableObject {
     @Published private(set) var lastSlot: String?
     @Published private(set) var lastApplied: Date?
     @Published private(set) var lastError: String?
+    /// Recently applied images, newest first (max 3).
+    @Published private(set) var history: [String] = []
+    /// The next image the rotation would show, when it is known.
+    @Published private(set) var nextImage: String?
 
     private var settings = WallpaperSettings()
     private var timer: DispatchSourceTimer?
     private var themeObserver: NSObjectProtocol?
     private var spaceObserver: NSObjectProtocol?
+    private var lightFiles: [String] = []
+    private var darkFiles: [String] = []
 
+    private static let historyKey = "wallpaper.history"
     private static let imageExtensions: Set<String> = [
         "png", "jpg", "jpeg", "heic", "heif", "tif", "tiff", "gif", "bmp",
     ]
 
     init() {
+        history = UserDefaults.standard.stringArray(forKey: Self.historyKey) ?? []
         themeObserver = DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("AppleInterfaceThemeChangedNotification"),
             object: nil,
@@ -94,11 +102,30 @@ final class WallpaperService: ObservableObject {
     /// Pick the current image and apply it if it changed (or `force`).
     func applyNow(force: Bool) {
         guard settings.enabled else { return }
+        lightFiles = expand(settings.light)
+        darkFiles = expand(settings.dark)
 
+        let epochMinutes = UInt64(Date().timeIntervalSince1970 / 60)
+        guard let choice = choose(at: epochMinutes) else { return }
+
+        if force || choice.path != lastImage {
+            lastSlot = choice.slot
+            setWallpaper(choice.path)
+        }
+        updateNext(at: epochMinutes)
+    }
+
+    /// Apply one specific image, for example from the history carousel.
+    func select(path: String) {
+        setWallpaper(path)
+        let epochMinutes = UInt64(Date().timeIntervalSince1970 / 60)
+        updateNext(at: epochMinutes)
+    }
+
+    private func choose(at epochMinutes: UInt64) -> WallpaperChoicePayload? {
         let now = Date()
         let components = Calendar.current.dateComponents([.hour, .minute], from: now)
         let nowMinutes = UInt32((components.hour ?? 0) * 60 + (components.minute ?? 0))
-        let epochMinutes = UInt64(now.timeIntervalSince1970 / 60)
 
         let isDark: Bool
         if let application = NSApp {
@@ -107,9 +134,6 @@ final class WallpaperService: ObservableObject {
         } else {
             isDark = UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark"
         }
-
-        let lightFiles = expand(settings.light)
-        let darkFiles = expand(settings.dark)
 
         let configJSON = encode(settings)
         let lightJSON = encode(lightFiles)
@@ -135,11 +159,21 @@ final class WallpaperService: ObservableObject {
         guard raw != "null",
               let data = raw.data(using: .utf8),
               let choice = try? Core.decoder.decode(WallpaperChoicePayload.self, from: data)
-        else { return }
+        else { return nil }
+        return choice
+    }
 
-        guard force || choice.path != lastImage else { return }
-        lastSlot = choice.slot
-        setWallpaper(choice.path)
+    private func updateNext(at epochMinutes: UInt64) {
+        guard settings.rotateMinutes > 0 else {
+            nextImage = nil
+            return
+        }
+        let future = epochMinutes + UInt64(settings.rotateMinutes)
+        guard let choice = choose(at: future), choice.path != lastImage else {
+            nextImage = nil
+            return
+        }
+        nextImage = choice.path
     }
 
     private func reapplyCurrent() {
@@ -191,6 +225,12 @@ final class WallpaperService: ObservableObject {
         }
         lastImage = path
         lastApplied = Date()
+        history.removeAll { $0 == path }
+        history.insert(path, at: 0)
+        if history.count > 3 {
+            history.removeLast(history.count - 3)
+        }
+        UserDefaults.standard.set(history, forKey: Self.historyKey)
     }
 
     private func encode<T: Encodable>(_ value: T) -> String {

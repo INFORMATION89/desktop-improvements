@@ -52,6 +52,20 @@ struct WallpaperSettingsView: View {
         isFolder(app.config.wallpaper.light) || isFolder(app.config.wallpaper.dark)
     }
 
+    private var carouselItems: [WallpaperCarouselItem] {
+        var items = app.wallpaper.history.enumerated().map { index, path in
+            WallpaperCarouselItem(
+                path: path,
+                label: index == 0 ? "Current" : "\(index) back"
+            )
+        }
+        if let next = app.wallpaper.nextImage,
+           !app.wallpaper.history.contains(next) {
+            items.append(WallpaperCarouselItem(path: next, label: "Next"))
+        }
+        return items
+    }
+
     private func isFolder(_ path: String) -> Bool {
         var isDirectory: ObjCBool = false
         return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory)
@@ -62,6 +76,12 @@ struct WallpaperSettingsView: View {
         Form {
             Section {
                 Toggle("Manage the wallpaper", isOn: $app.config.wallpaper.enabled)
+                WallpaperPreview(path: app.wallpaper.lastImage)
+                if !carouselItems.isEmpty {
+                    WallpaperCarousel(items: carouselItems) { path in
+                        app.wallpaper.select(path: path)
+                    }
+                }
             } footer: {
                 Text("Sets the desktop picture on every screen and re-applies it when you change Space.")
             }

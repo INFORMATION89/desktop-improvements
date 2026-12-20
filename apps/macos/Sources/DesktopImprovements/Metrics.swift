@@ -43,4 +43,11 @@ enum Metrics {
     // Wallpaper
     static let wallpaperPollSeconds: Int = 30
     static let wallpaperPollLeewaySeconds: Int = 5
+    static let wallpaperPreviewHeight: CGFloat = 150
+    static let wallpaperPreviewCorner: CGFloat = 10
+    static let carouselThumbWidth: CGFloat = 120
+    static let carouselThumbHeight: CGFloat = 68
+    static let carouselCorner: CGFloat = 6
+    static let wallpaperPreviewPixelSize: Int = 1_600
+    static let carouselPixelSize: Int = 360
 }

@@ -20,6 +20,9 @@ title bar is transparent and the toolbar floats as a capsule.
 | Magic numbers spread across views and services | `Metrics.swift` (4 pt spacing scale, timing constants); `FRAME_EPSILON` in the Rust geometry |
 | Dead config `show_picker` in Rust, Swift and C# | Removed |
 | Wallpaper payload decoded unused fields | Reduced to the fields used; light/dark mode is shown in the UI |
+| Static wallpaper path styled like a control | Native pull-down `Menu` (HIG: no control-like material behind static text) |
+| Full-resolution wallpapers decoded for thumbnails | ImageIO downsampling with an `NSCache` |
+| Carousel identity changed when a label changed | Identity is the image path |
 | Full-window glass hurt contrast | Opaque content; vibrancy only where the system uses it |
 | Title bar had its own background | `titlebarAppearsTransparent` |
 | Stepped sliders drew a tick per millisecond | Continuous sliders, values rounded in code |
@@ -58,3 +61,7 @@ window keeps its own retained `NSWindow` so System Settings cannot dismiss it.
 - Window matching uses the private `_AXUIElementGetWindow` symbol when
   available, with a title fallback.
 - The local signing identity is self-signed and only valid on this machine.
+- Wallpaper history keeps three entries in `UserDefaults`; the "Next" item
+  only exists while folder rotation is on.
+- The Wallpaper preview and carousel use native `ScrollView` + `LazyHStack` +
+  `scrollTargetBehavior` (no third-party carousel dependency).
