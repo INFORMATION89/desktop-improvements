@@ -26,7 +26,7 @@ struct BrowserSettingsView: View {
 
             Section {
                 ForEach($app.config.browser.rules) { $rule in
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: Metrics.spacingS) {
                         HStack {
                             TextField("github.com", text: $rule.pattern)
                             TextField("Bundle id or app path", text: $rule.browser)

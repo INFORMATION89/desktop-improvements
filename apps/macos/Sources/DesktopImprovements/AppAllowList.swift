@@ -9,7 +9,7 @@ struct AppAllowList: View {
 
     var body: some View {
         ForEach(bundleIDs, id: \.self) { bundleID in
-            HStack {
+            HStack(spacing: Metrics.spacingS) {
                 if let icon = icon(for: bundleID) {
                     Image(nsImage: icon)
                         .resizable()
