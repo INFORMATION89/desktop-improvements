@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 struct WallpaperSettingsView: View {
     @EnvironmentObject private var app: AppState
+    @State private var pairLightDark = false
 
     private var rotateMinutes: Binding<Int> {
         Binding(
@@ -47,6 +48,16 @@ struct WallpaperSettingsView: View {
         )
     }
 
+    private var hasFolderSource: Bool {
+        isFolder(app.config.wallpaper.light) || isFolder(app.config.wallpaper.dark)
+    }
+
+    private func isFolder(_ path: String) -> Bool {
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory)
+            && isDirectory.boolValue
+    }
+
     var body: some View {
         Form {
             Section {
@@ -57,52 +68,72 @@ struct WallpaperSettingsView: View {
 
             Section {
                 sourceRow("Light", keyPath: \.light)
-                sourceRow("Dark", keyPath: \.dark)
+                Toggle("Use a different source for dark mode", isOn: $pairLightDark)
+                    .onChange(of: pairLightDark) { _, enabled in
+                        if enabled {
+                            if app.config.wallpaper.dark.isEmpty {
+                                app.config.wallpaper.dark = app.config.wallpaper.light
+                            }
+                        } else {
+                            app.config.wallpaper.dark = ""
+                        }
+                    }
+                if pairLightDark {
+                    sourceRow("Dark", keyPath: \.dark)
+                }
             } header: {
                 Text("Pictures")
             } footer: {
-                Text("Choose one picture or a folder of pictures. If one side is empty, the other is used.")
+                Text("Choose a picture or a folder. A single source is used for both appearances.")
             }
 
-            Section {
-                Picker("Switch by", selection: $app.config.wallpaper.switchBy) {
-                    ForEach(WallpaperSwitch.allCases) { mode in
-                        Text(mode.title).tag(mode)
+            if hasFolderSource {
+                Section {
+                    Toggle("Rotate folder pictures", isOn: rotationEnabled)
+                    if app.config.wallpaper.rotateMinutes > 0 {
+                        Stepper(value: rotateMinutes, in: 5...1440, step: 5) {
+                            Text("Every \(app.config.wallpaper.rotateMinutes) minutes")
+                        }
+                        Toggle(
+                            "Spread out instead of in order",
+                            isOn: $app.config.wallpaper.shuffle
+                        )
                     }
+                } header: {
+                    Text("Rotation")
+                } footer: {
+                    Text("Cycles through the active folder. Order is alphabetical unless spread out.")
                 }
-                if app.config.wallpaper.switchBy == .time {
-                    DatePicker(
-                        "Light from",
-                        selection: dayStart,
-                        displayedComponents: .hourAndMinute
-                    )
-                    DatePicker(
-                        "Dark from",
-                        selection: nightStart,
-                        displayedComponents: .hourAndMinute
-                    )
-                }
-            } header: {
-                Text("Light and dark")
-            } footer: {
-                Text("Appearance follows the system theme. Time of day uses the two times above.")
             }
 
-            Section {
-                Toggle("Rotate folder images", isOn: rotationEnabled)
-                if app.config.wallpaper.rotateMinutes > 0 {
-                    Stepper(value: rotateMinutes, in: 5...1440, step: 5) {
-                        Text("Every \(app.config.wallpaper.rotateMinutes) minutes")
+            if pairLightDark {
+                Section {
+                    Picker("Switch by", selection: $app.config.wallpaper.switchBy) {
+                        ForEach(WallpaperSwitch.allCases) { mode in
+                            Text(mode.title).tag(mode)
+                        }
                     }
-                    Toggle(
-                        "Spread out instead of in order",
-                        isOn: $app.config.wallpaper.shuffle
+                    if app.config.wallpaper.switchBy == .time {
+                        DatePicker(
+                            "Light from",
+                            selection: dayStart,
+                            displayedComponents: .hourAndMinute
+                        )
+                        DatePicker(
+                            "Dark from",
+                            selection: nightStart,
+                            displayedComponents: .hourAndMinute
+                        )
+                    }
+                } header: {
+                    Text("Light and dark")
+                } footer: {
+                    Text(
+                        app.config.wallpaper.switchBy == .time
+                            ? "Light and dark follow the times above."
+                            : "Follows the system appearance."
                     )
                 }
-            } header: {
-                Text("Rotation")
-            } footer: {
-                Text("Applies when the source is a folder. Order is alphabetical unless spread out.")
             }
 
             Section {
@@ -132,6 +163,9 @@ struct WallpaperSettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .onAppear {
+            pairLightDark = !app.config.wallpaper.dark.isEmpty
+        }
     }
 
     private func sourceRow(
