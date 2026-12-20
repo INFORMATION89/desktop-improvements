@@ -511,34 +511,61 @@ final class FocusService: ObservableObject {
             return true
         }
 
-        // Focusing a window requires activating its app. Raise adds the
-        // all-windows ordering and the explicit AX raise below.
-        _ = application.activate(options: settings.raiseWindow ? [.activateAllWindows] : [])
+        // activate(options: []) is cooperative and often ignored for a
+        // background app; ignoringOtherApps is deprecated but still the only
+        // way to force activation from an event tap.
+        var options: NSApplication.ActivationOptions = [.activateIgnoringOtherApps]
+        if settings.raiseWindow {
+            options.insert(.activateAllWindows)
+        }
+        let activated = application.activate(options: options)
 
         let appElement = appElement(pid: window.pid)
+        let frontmostError = AXUIElementSetAttributeValue(
+            appElement,
+            kAXFrontmostAttribute as CFString,
+            kCFBooleanTrue
+        )
+
         guard let windowElement = windowElement(app: appElement, matching: window) else {
-            // Some apps expose no AX windows. App-level activation can still
-            // bring them forward, so don't treat that as a hard failure.
-            Diagnostics.log("activate.no-ax-window \(window.bundleId) id=\(window.windowId)")
+            Diagnostics.log(
+                "activate.no-window \(window.bundleId) id=\(window.windowId) ns=\(activated) active=\(application.isActive) front=\(frontmostError.rawValue)"
+            )
             return !settings.focusWindow || application.isActive
         }
 
+        var raiseError: AXError = .success
         if settings.raiseWindow {
-            _ = AXUIElementPerformAction(windowElement, kAXRaiseAction as CFString)
+            raiseError = AXUIElementPerformAction(windowElement, kAXRaiseAction as CFString)
         }
+
+        var focusError: AXError = .success
+        var mainError: AXError = .success
         if settings.focusWindow {
+            focusError = AXUIElementSetAttributeValue(
+                windowElement,
+                kAXFocusedAttribute as CFString,
+                kCFBooleanTrue
+            )
+            mainError = AXUIElementSetAttributeValue(
+                windowElement,
+                kAXMainAttribute as CFString,
+                kCFBooleanTrue
+            )
             _ = AXUIElementSetAttributeValue(
                 appElement,
                 kAXFocusedWindowAttribute as CFString,
                 windowElement
             )
-            _ = AXUIElementSetAttributeValue(
-                appElement,
-                kAXMainWindowAttribute as CFString,
-                windowElement
-            )
         }
-        return true
+
+        Diagnostics.log(
+            "activate \(window.bundleId) id=\(window.windowId) ns=\(activated) active=\(application.isActive) front=\(frontmostError.rawValue) raise=\(raiseError.rawValue) focus=\(focusError.rawValue) main=\(mainError.rawValue)"
+        )
+        return focusError == .success
+            || mainError == .success
+            || raiseError == .success
+            || application.isActive
     }
 
     private func appElement(pid: pid_t) -> AXUIElement {
@@ -552,8 +579,8 @@ final class FocusService: ObservableObject {
         return element
     }
 
-    private func windows(of pid: pid_t) -> [AXUIElement] {
-        if let cached = axWindows[pid] {
+    private func windows(of pid: pid_t, refresh: Bool = false) -> [AXUIElement] {
+        if !refresh, let cached = axWindows[pid] {
             return cached
         }
         let app = appElement(pid: pid)
@@ -568,13 +595,13 @@ final class FocusService: ObservableObject {
     }
 
     private func windowElement(app: AXUIElement, matching window: HoverWindow) -> AXUIElement? {
-        let list = windows(of: window.pid)
-        if let match = list.first(where: {
-            !window.title.isEmpty && title(of: $0) == window.title
-        }) {
+        // The CGWindowID is exact; title matching is only a fallback.
+        let list = windows(of: window.pid, refresh: true)
+        if let match = list.first(where: { axWindowID(of: $0) == window.windowId }) {
             return match
         }
-        if let match = list.first(where: { axWindowID(of: $0) == window.windowId }) {
+        if !window.title.isEmpty,
+           let match = list.first(where: { title(of: $0) == window.title }) {
             return match
         }
         return list.first
