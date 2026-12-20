@@ -29,11 +29,7 @@ struct SettingsView: View {
     @AppStorage("settings.selectedPane") private var storedPane = Pane.focus.rawValue
 
     var body: some View {
-        VStack(spacing: Metrics.spacingS) {
-            Text("Desktop Improvements")
-                .font(.headline)
-                .frame(maxWidth: .infinity, alignment: .center)
-
+        VStack(spacing: 0) {
             Picker("Settings pane", selection: $selection) {
                 ForEach(Pane.allCases) { pane in
                     Text(pane.title).tag(pane)
@@ -41,12 +37,13 @@ struct SettingsView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            .padding(.horizontal, Metrics.spacingL)
+            .padding(.top, Metrics.spacingXS)
+            .padding(.bottom, Metrics.spacingS)
 
             detail
         }
-        .padding(.horizontal, Metrics.spacingL)
-        .padding(.top, Metrics.spacingS)
-        .padding(.bottom, Metrics.spacingS)
+        .ignoresSafeArea(.container, edges: .top)
         .frame(minWidth: Metrics.contentMinWidth, minHeight: Metrics.contentMinHeight)
         .onChange(of: app.config) { _, _ in
             app.apply()

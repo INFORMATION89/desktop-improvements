@@ -18,8 +18,16 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         if window == nil {
             create(app: app)
         }
-        NSApp.activate()
+        // Accessory apps cannot reliably take the menu bar. Become a regular
+        // app while Settings is open so the app menu appears at the left, then
+        // return to accessory when the window closes.
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        NSApp.setActivationPolicy(.accessory)
     }
 
     private func create(app: AppState) {
@@ -29,11 +37,12 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         )
         let window = NSWindow(contentViewController: hosting)
         window.title = "Desktop Improvements"
-        window.styleMask = [.titled, .closable, .miniaturizable]
+        window.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
         window.isReleasedWhenClosed = false
         window.isRestorable = false
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
+        window.isMovableByWindowBackground = true
         window.setContentSize(NSSize(width: Metrics.windowDefaultWidth, height: Metrics.windowDefaultHeight))
         window.contentMinSize = NSSize(width: Metrics.windowMinWidth, height: Metrics.windowMinHeight)
         window.center()
