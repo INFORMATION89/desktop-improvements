@@ -141,19 +141,26 @@ struct WallpaperSettingsView: View {
         let path = app.config.wallpaper[keyPath: keyPath]
         let summary = sourceSummary(for: path)
         return LabeledContent(title) {
-            HStack {
-                Image(systemName: summary.icon)
-                    .foregroundStyle(.secondary)
-                Text(summary.label)
+            Menu {
+                Button("Choose Picture…") {
+                    choose(keyPath: keyPath, folders: false)
+                }
+                Button("Choose Folder…") {
+                    choose(keyPath: keyPath, folders: true)
+                }
+                if !path.isEmpty {
+                    Divider()
+                    Button("Clear", role: .destructive) {
+                        app.config.wallpaper[keyPath: keyPath] = ""
+                        app.wallpaper.apply(settings: app.config.wallpaper)
+                    }
+                }
+            } label: {
+                Label(summary.label, systemImage: summary.icon)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .foregroundStyle(.secondary)
-                    .help(path)
-                Spacer()
-                Button("Choose…") {
-                    choose(keyPath: keyPath)
-                }
             }
+            .help(path.isEmpty ? "No source selected" : path)
         }
     }
 
@@ -173,13 +180,16 @@ struct WallpaperSettingsView: View {
         return (icon, label)
     }
 
-    private func choose(keyPath: WritableKeyPath<WallpaperSettings, String>) {
+    private func choose(
+        keyPath: WritableKeyPath<WallpaperSettings, String>,
+        folders: Bool
+    ) {
         let panel = NSOpenPanel()
-        panel.title = "Choose a picture or folder"
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = true
+        panel.title = folders ? "Choose a folder" : "Choose a picture"
+        panel.canChooseFiles = !folders
+        panel.canChooseDirectories = folders
         panel.allowsMultipleSelection = false
-        panel.allowedContentTypes = [.image, .folder]
+        panel.allowedContentTypes = folders ? [.folder] : [.image]
         panel.directoryURL = URL(fileURLWithPath: "/System/Library/Desktop Pictures")
 
         guard panel.runModal() == .OK, let url = panel.url else { return }
