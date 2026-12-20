@@ -3,7 +3,18 @@ import SwiftUI
 @main
 struct DesktopImprovementsApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @StateObject private var app = AppState()
+    @StateObject private var app: AppState
+
+    init() {
+        let state = AppState()
+        _app = StateObject(wrappedValue: state)
+        // Useful for automation and screenshots: open Settings immediately.
+        if CommandLine.arguments.contains("--settings") {
+            DispatchQueue.main.async {
+                SettingsWindowController.shared.show(app: state)
+            }
+        }
+    }
 
     var body: some Scene {
         MenuBarExtra("Desktop Improvements", systemImage: menuBarIcon) {

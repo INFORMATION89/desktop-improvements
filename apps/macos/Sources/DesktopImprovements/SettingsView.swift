@@ -29,31 +29,30 @@ struct SettingsView: View {
     @AppStorage("settings.selectedPane") private var storedPane = Pane.focus.rawValue
 
     var body: some View {
-        detail
-            .frame(minWidth: 560, minHeight: 420)
-            .toolbar {
-                // HIG: a settings window uses a noncustomizable toolbar whose
-                // active item always indicates the visible pane.
-                ToolbarItem(placement: .principal) {
-                    Picker("Settings pane", selection: $selection) {
-                        ForEach(Pane.allCases) { pane in
-                            Text(pane.title).tag(pane)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
+        VStack(spacing: 0) {
+            Picker("Settings pane", selection: $selection) {
+                ForEach(Pane.allCases) { pane in
+                    Text(pane.title).tag(pane)
                 }
             }
-            .onChange(of: app.config) { _, _ in
-                app.apply()
-            }
-            .onChange(of: selection) { _, newValue in
-                storedPane = newValue.rawValue
-            }
-            .onAppear {
-                selection = Pane(rawValue: storedPane) ?? .focus
-            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(.horizontal, 12)
+            .padding(.top, 12)
+            .padding(.bottom, 4)
+
+            detail
+        }
+        .frame(minWidth: 560, minHeight: 420)
+        .onChange(of: app.config) { _, _ in
+            app.apply()
+        }
+        .onChange(of: selection) { _, newValue in
+            storedPane = newValue.rawValue
+        }
+        .onAppear {
+            selection = Pane(rawValue: storedPane) ?? .focus
+        }
     }
 
     @ViewBuilder
