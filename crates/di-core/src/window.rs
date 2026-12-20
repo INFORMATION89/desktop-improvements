@@ -148,6 +148,14 @@ impl WindowKeeper {
                 // A real move or resize: the user (or another tool) meant it.
                 self.maximized = false;
             } else if self.looks_maximized(frame, target) {
+                // Only trust this once the frame has settled: an animating
+                // window can still look maximized on its first frames.
+                let stable = previous
+                    .map(|last| frame.deviation(last) <= 1.0)
+                    .unwrap_or(true);
+                if !stable {
+                    return WindowDecision::Keep;
+                }
                 self.maximized = true;
                 return if deviation > 0.5 {
                     WindowDecision::Snap { frame: target }
@@ -344,6 +352,25 @@ mod tests {
         // The next frame shows the real intent: a half-screen snap.
         let half = Rect::new(0.0, 25.0, 720.0, 830.0);
         assert_eq!(keeper.observe(half, target), WindowDecision::Keep);
+        assert!(!keeper.is_maximized());
+    }
+
+    #[test]
+    fn does_not_repromote_mid_animation() {
+        let mut keeper = WindowKeeper::new(config());
+        let target = visible();
+        keeper.observe(target, target);
+        assert!(keeper.is_maximized());
+
+        // An intentional move demotes the maximized state.
+        let moved = Rect::new(300.0, 25.0, 1440.0, 830.0);
+        keeper.observe(moved, target);
+        assert!(!keeper.is_maximized());
+
+        // A later animation frame still looks maximized but is moving; it must
+        // not be promoted and pulled back.
+        let nearly = Rect::new(8.0, 25.0, 1435.0, 828.0);
+        assert_eq!(keeper.observe(nearly, target), WindowDecision::Keep);
         assert!(!keeper.is_maximized());
     }
 

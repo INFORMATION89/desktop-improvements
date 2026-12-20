@@ -47,6 +47,7 @@ final class WindowKeeperService: ObservableObject {
     private var lastApplied: (frame: CGRect, at: UInt64)?
     private var animationTimer: DispatchSourceTimer?
     private var mouseUpMonitor: Any?
+    private var suppressCorrectionsUntil: UInt64 = 0
     private let startedAt = DispatchTime.now().uptimeNanoseconds
     private let mainDisplayHeight = CGDisplayBounds(CGMainDisplayID()).height
 
@@ -92,12 +93,20 @@ final class WindowKeeperService: ObservableObject {
         timer = source
         running = true
 
-        // Apply the correction as soon as a drag ends, not on the next poll.
+        // Apply the correction after a drag ends, not on the next poll. The
+        // grace period lets Loop's snap/split animation finish first.
         if mouseUpMonitor == nil {
             mouseUpMonitor = NSEvent.addGlobalMonitorForEvents(
                 matching: [.leftMouseUp]
             ) { [weak self] _ in
-                DispatchQueue.main.async { self?.tick() }
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.suppressCorrectionsUntil = self.nowMs() + 500
+                    DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(520)) {
+                        [weak self] in
+                        self?.tick()
+                    }
+                }
             }
         }
     }
@@ -161,6 +170,8 @@ final class WindowKeeperService: ObservableObject {
         guard settings.enabled, AXIsProcessTrusted(), animationTimer == nil else { return }
         // Never fight an active drag or resize: wait for the drop.
         guard NSEvent.pressedMouseButtons & 0x1 == 0 else { return }
+        // Give another window manager (Loop, Raycast) time to finish.
+        guard nowMs() >= suppressCorrectionsUntil else { return }
         guard let app = NSWorkspace.shared.frontmostApplication,
               app.processIdentifier != ProcessInfo.processInfo.processIdentifier
         else { return }
