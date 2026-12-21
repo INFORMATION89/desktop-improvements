@@ -1,7 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Compact "open this link in…" dialog with number-key shortcuts.
+/// Compact "open this link in…" dialog, styled like Browserino's prompt:
+/// a blurred popover with accent-selected rows and number shortcuts.
 struct BrowserPickerView: View {
     let url: URL
     let browsers: [InstalledBrowser]
@@ -9,91 +10,65 @@ struct BrowserPickerView: View {
     let onCancel: () -> Void
 
     @State private var highlighted = 0
+    @State private var hovered: Int?
+    @State private var appeared = false
     @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.spacingS) {
-            Text("Open link in")
-                .font(.headline)
-            Text(url.absoluteString)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-
-            ForEach(
-                Array(browsers.prefix(9).enumerated()),
-                id: \.element.id
-            ) { index, browser in
-                Button {
-                    onPick(browser)
-                } label: {
-                    HStack(spacing: Metrics.spacingS) {
-                        Text("\(index + 1)")
-                            .font(.caption)
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                            .frame(
-                                width: Metrics.pickerKeyWidth,
-                                alignment: .trailing
-                            )
-                        if let icon = icon(for: browser) {
-                            Image(nsImage: icon)
-                                .resizable()
-                                .frame(
-                                    width: Metrics.appIconSize,
-                                    height: Metrics.appIconSize
-                                )
-                        }
-                        Text(browser.name)
-                        Spacer()
-                        if index == highlighted {
-                            Image(systemName: "return")
-                                .foregroundStyle(.secondary)
+        VStack(spacing: 0) {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: Metrics.spacingXS) {
+                        ForEach(
+                            Array(browsers.prefix(9).enumerated()),
+                            id: \.element.id
+                        ) { index, browser in
+                            row(index: index, browser: browser)
+                                .id(index)
                         }
                     }
-                    .padding(.horizontal, Metrics.spacingS)
-                    .padding(.vertical, Metrics.spacingXS)
-                    .background(
-                        index == highlighted
-                            ? Color.accentColor.opacity(0.18)
-                            : Color.clear,
-                        in: RoundedRectangle(
-                            cornerRadius: Metrics.carouselCorner,
-                            style: .continuous
-                        )
-                    )
-                    .contentShape(Rectangle())
+                    .padding(Metrics.spacingM)
                 }
-                .buttonStyle(.plain)
-                .onHover { hovering in
-                    if hovering {
-                        highlighted = index
+                .onMoveCommand { direction in
+                    switch direction {
+                    case .up:
+                        highlighted = max(0, highlighted - 1)
+                    case .down:
+                        highlighted = min(min(9, browsers.count) - 1, highlighted + 1)
+                    default:
+                        return
                     }
+                    proxy.scrollTo(highlighted, anchor: .center)
                 }
             }
 
             Divider()
-            Text("Press 1–9 to pick, arrow keys to move, Return to open, Escape to cancel.")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+
+            HStack(spacing: Metrics.spacingXS) {
+                Image(systemName: "link")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text(url.absoluteString)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer()
+            }
+            .padding(.horizontal, Metrics.spacingM)
+            .padding(.vertical, Metrics.spacingS)
         }
-        .padding(Metrics.spacingL)
-        .frame(width: Metrics.pickerWidth)
+        .frame(width: Metrics.pickerWidth, height: Metrics.pickerHeight)
+        .background(VisualEffect(material: .popover))
+        .opacity(appeared ? 1 : 0)
+        .scaleEffect(appeared ? 1 : 0.98)
         .focusable()
+        .focusEffectDisabled()
         .focused($focused)
         .onAppear {
             focused = true
-            highlighted = 0
-        }
-        .onMoveCommand { direction in
-            switch direction {
-            case .up:
-                highlighted = max(0, highlighted - 1)
-            case .down:
-                highlighted = min(min(9, browsers.count) - 1, highlighted + 1)
-            default:
-                break
+            withAnimation(.easeOut(duration: 0.15)) {
+                appeared = true
             }
         }
         .onKeyPress { press in
@@ -118,11 +93,83 @@ struct BrowserPickerView: View {
         }
     }
 
+    private func row(index: Int, browser: InstalledBrowser) -> some View {
+        let selected = index == highlighted
+        return Button {
+            onPick(browser)
+        } label: {
+            HStack(spacing: Metrics.spacingS) {
+                Text(browser.name)
+                    .font(.system(size: 13, weight: .semibold))
+                Spacer()
+                Text("\(index + 1)")
+                    .font(.caption)
+                    .padding(.horizontal, Metrics.spacingXS)
+                    .padding(.vertical, Metrics.spacingXS)
+                    .background(
+                        Color.secondary.opacity(0.2),
+                        in: RoundedRectangle(
+                            cornerRadius: Metrics.pickerBadgeCorner,
+                            style: .continuous
+                        )
+                    )
+                if let icon = icon(for: browser) {
+                    Image(nsImage: icon)
+                        .resizable()
+                        .frame(
+                            width: Metrics.pickerIconSize,
+                            height: Metrics.pickerIconSize
+                        )
+                }
+            }
+            .padding(.horizontal, Metrics.spacingS)
+            .padding(.vertical, Metrics.spacingS)
+            .foregroundStyle(selected ? Color.white : Color.primary)
+            .background(
+                RoundedRectangle(
+                    cornerRadius: Metrics.pickerRowCorner,
+                    style: .continuous
+                )
+                .fill(
+                    selected
+                        ? Color.accentColor
+                        : (index == hovered ? Color.secondary.opacity(0.2) : Color.clear)
+                )
+            )
+            .contentShape(
+                RoundedRectangle(
+                    cornerRadius: Metrics.pickerRowCorner,
+                    style: .continuous
+                )
+            )
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            hovered = hovering ? index : nil
+        }
+    }
+
     private func icon(for browser: InstalledBrowser) -> NSImage? {
         guard let url = NSWorkspace.shared.urlForApplication(
             withBundleIdentifier: browser.bundleID
         ) else { return nil }
         return NSWorkspace.shared.icon(forFile: url.path)
+    }
+}
+
+private struct VisualEffect: NSViewRepresentable {
+    let material: NSVisualEffectView.Material
+
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = material
+        view.blendingMode = .behindWindow
+        view.state = .active
+        return view
+    }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {
+        view.material = material
     }
 }
 
@@ -156,10 +203,20 @@ final class BrowserPickerWindowController {
         panel.styleMask = [.titled, .fullSizeContentView]
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
-        panel.isMovableByWindowBackground = true
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.isMovable = false
         panel.becomesKeyOnlyIfNeeded = false
         panel.level = .floating
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.isReleasedWhenClosed = false
+        panel.standardWindowButton(.closeButton)?.isHidden = true
+        panel.standardWindowButton(.miniaturizeButton)?.isHidden = true
+        panel.standardWindowButton(.zoomButton)?.isHidden = true
+        panel.setContentSize(
+            NSSize(width: Metrics.pickerWidth, height: Metrics.pickerHeight)
+        )
         panel.center()
 
         window = panel

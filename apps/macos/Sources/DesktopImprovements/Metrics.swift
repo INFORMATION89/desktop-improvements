@@ -23,8 +23,11 @@ enum Metrics {
 
     // Controls
     static let appIconSize: CGFloat = 16
-    static let pickerWidth: CGFloat = 420
-    static let pickerKeyWidth: CGFloat = 16
+    static let pickerWidth: CGFloat = 340
+    static let pickerHeight: CGFloat = 380
+    static let pickerIconSize: CGFloat = 24
+    static let pickerRowCorner: CGFloat = 8
+    static let pickerBadgeCorner: CGFloat = 4
 
     // Focus engine
     static let axMessagingTimeout: Float = 0.25

@@ -1,9 +1,11 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct BrowserSettingsView: View {
     @EnvironmentObject private var app: AppState
     @State private var testURL = "https://github.com"
+    @State private var draggedBrowser: InstalledBrowser?
 
     private var matchedTarget: BrowserTarget? {
         guard let url = URL(string: testURL) else { return nil }
@@ -51,11 +53,26 @@ struct BrowserSettingsView: View {
             Section {
                 ForEach(app.browser.browsers) { browser in
                     browserRow(browser)
+                        .opacity(draggedBrowser == browser ? 0.5 : 1)
+                        .onDrag {
+                            draggedBrowser = browser
+                            return NSItemProvider(object: browser.bundleID as NSString)
+                        }
+                        .onDrop(
+                            of: [.text],
+                            delegate: BrowserDropDelegate(
+                                target: browser,
+                                dragged: $draggedBrowser,
+                                move: { from, to in
+                                    app.browser.move(from: from, to: to)
+                                }
+                            )
+                        )
                 }
             } header: {
                 Text("Detected browsers")
             } footer: {
-                Text("Order and visibility apply to the menus and the picker. Hidden browsers stay available to existing rules.")
+                Text("Drag to reorder. The order and visibility apply to the menus and the picker. Hidden browsers stay available to existing rules.")
             }
 
             Section {
@@ -191,24 +208,6 @@ struct BrowserSettingsView: View {
             Spacer()
 
             Button {
-                app.browser.move(browser: browser, up: true)
-            } label: {
-                Image(systemName: "chevron.up")
-            }
-            .buttonStyle(.plain)
-            .disabled(app.browser.browsers.first == browser)
-            .accessibilityLabel("Move \(browser.name) up")
-
-            Button {
-                app.browser.move(browser: browser, up: false)
-            } label: {
-                Image(systemName: "chevron.down")
-            }
-            .buttonStyle(.plain)
-            .disabled(app.browser.browsers.last == browser)
-            .accessibilityLabel("Move \(browser.name) down")
-
-            Button {
                 app.browser.setHidden(
                     browser,
                     hidden: !app.browser.hiddenBrowserIDs.contains(browser.bundleID)
@@ -223,5 +222,25 @@ struct BrowserSettingsView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Show or hide \(browser.name)")
         }
+    }
+}
+
+private struct BrowserDropDelegate: DropDelegate {
+    let target: InstalledBrowser
+    @Binding var dragged: InstalledBrowser?
+    let move: (InstalledBrowser, InstalledBrowser) -> Void
+
+    func dropEntered(info: DropInfo) {
+        guard let dragged, dragged != target else { return }
+        move(dragged, target)
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        dragged = nil
+        return true
     }
 }

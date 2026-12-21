@@ -41,13 +41,18 @@ final class BrowserService: ObservableObject {
         browsers.filter { !hiddenBrowserIDs.contains($0.bundleID) }
     }
 
-    func move(browser: InstalledBrowser, up: Bool) {
-        guard let index = browsers.firstIndex(of: browser) else { return }
-        let target = up ? index - 1 : index + 1
-        guard browsers.indices.contains(target) else { return }
+    /// Reorder by dragging: place `source` where `target` is.
+    func move(from source: InstalledBrowser, to target: InstalledBrowser) {
+        guard source != target,
+              let from = browsers.firstIndex(of: source),
+              let to = browsers.firstIndex(of: target)
+        else { return }
+
         var ordered = browsers
-        ordered.swapAt(index, target)
+        let item = ordered.remove(at: from)
+        ordered.insert(item, at: to)
         browsers = ordered
+
         preferredOrder = ordered.map(\.bundleID)
         UserDefaults.standard.set(preferredOrder, forKey: Self.orderKey)
     }
