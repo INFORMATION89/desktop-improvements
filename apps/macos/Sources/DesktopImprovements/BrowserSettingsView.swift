@@ -42,9 +42,22 @@ struct BrowserSettingsView: View {
                     ForEach(app.browser.visibleBrowsers) { browser in
                         Text(browser.name).tag(browser.bundleID)
                     }
+                    // Keep a hidden or vanished choice visible instead of
+                    // showing an empty picker.
+                    if let current = app.config.browser.defaultBrowser,
+                       !app.browser.visibleBrowsers.contains(
+                           where: { $0.bundleID == current }
+                       ) {
+                        Text(current).tag(current)
+                    }
                 }
                 Button("Make Default Browser") {
                     app.browser.setAsDefaultBrowser()
+                }
+                if let error = app.browser.defaultBrowserError {
+                    Text(error)
+                        .font(.caption)
+                        .foregroundStyle(.red)
                 }
             } footer: {
                 Text("Used when no rule matches. Making it the default lets macOS send links to this app, which routes them.")
@@ -53,11 +66,6 @@ struct BrowserSettingsView: View {
             Section {
                 ForEach(app.browser.browsers) { browser in
                     browserRow(browser)
-                        .opacity(draggedBrowser == browser ? 0.5 : 1)
-                        .onDrag {
-                            draggedBrowser = browser
-                            return NSItemProvider(object: browser.bundleID as NSString)
-                        }
                         .onDrop(
                             of: [.text],
                             delegate: BrowserDropDelegate(
@@ -68,6 +76,15 @@ struct BrowserSettingsView: View {
                                 }
                             )
                         )
+                }
+
+                HStack {
+                    Button("Reload browsers") {
+                        app.browser.refresh()
+                    }
+                    Button("Sort Alphabetically") {
+                        app.browser.sortAlphabetically()
+                    }
                 }
             } header: {
                 Text("Detected browsers")
@@ -146,9 +163,6 @@ struct BrowserSettingsView: View {
                             )
                         )
                     }
-                    Button("Reload browsers") {
-                        app.browser.refresh()
-                    }
                 }
             } header: {
                 Text("Rules")
@@ -201,6 +215,20 @@ struct BrowserSettingsView: View {
 
     private func browserRow(_ browser: InstalledBrowser) -> some View {
         HStack(spacing: Metrics.spacingS) {
+            Image(systemName: "line.3.horizontal")
+                .foregroundStyle(.tertiary)
+                .frame(
+                    width: Metrics.appIconSize,
+                    height: Metrics.appIconSize
+                )
+                .contentShape(Rectangle())
+                .help("Drag to reorder")
+                .accessibilityLabel("Reorder \(browser.name)")
+                .onDrag {
+                    draggedBrowser = browser
+                    return NSItemProvider(object: browser.bundleID as NSString)
+                }
+
             if let icon = icon(for: browser) {
                 Image(nsImage: icon)
                     .resizable()

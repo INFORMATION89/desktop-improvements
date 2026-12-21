@@ -21,6 +21,7 @@ struct BrowserProfile: Identifiable, Hashable {
 final class BrowserService: ObservableObject {
     @Published private(set) var browsers: [InstalledBrowser] = []
     @Published private(set) var hiddenBrowserIDs: Set<String> = []
+    @Published private(set) var defaultBrowserError: String?
 
     private var profileCache: [String: [BrowserProfile]] = [:]
     private var preferredOrder: [String] = []
@@ -76,19 +77,29 @@ final class BrowserService: ObservableObject {
     /// Ask macOS to make this app the http/https handler. It then receives
     /// links and routes them, which is Browserino's core behaviour.
     func setAsDefaultBrowser() {
+        defaultBrowserError = nil
         let bundleURL = Bundle.main.bundleURL
         for scheme in ["http", "https"] {
             NSWorkspace.shared.setDefaultApplication(
                 at: bundleURL,
                 toOpenURLsWithScheme: scheme
-            ) { error in
-                if let error {
-                    Diagnostics.log(
-                        "default-browser.error \(scheme) \(error.localizedDescription)"
-                    )
+            ) { [weak self] error in
+                guard let error else { return }
+                Diagnostics.log(
+                    "default-browser.error \(scheme) \(error.localizedDescription)"
+                )
+                DispatchQueue.main.async {
+                    self?.defaultBrowserError = error.localizedDescription
                 }
             }
         }
+    }
+
+    /// Drop the custom order and return to the alphabetical default.
+    func sortAlphabetically() {
+        preferredOrder = []
+        UserDefaults.standard.removeObject(forKey: Self.orderKey)
+        refresh()
     }
 
     func refresh() {
@@ -160,7 +171,12 @@ final class BrowserService: ObservableObject {
 
     func open(url: URL, in browser: InstalledBrowser, profile: String? = nil) {
         // Never hand a link back to ourselves: that would loop.
-        guard browser.bundleID != Bundle.main.bundleIdentifier else { return }
+        guard browser.bundleID != Bundle.main.bundleIdentifier else {
+            if let fallback = visibleBrowsers.first {
+                open(url: url, in: fallback)
+            }
+            return
+        }
         guard let appURL = NSWorkspace.shared.urlForApplication(
             withBundleIdentifier: browser.bundleID
         ) else {
