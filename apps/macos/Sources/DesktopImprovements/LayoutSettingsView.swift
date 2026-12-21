@@ -31,26 +31,17 @@ struct LayoutSettingsView: View {
         )
     }
 
-    private var centerCursor: Binding<Bool> {
-        Binding(
-            get: { app.config.focus.warpX == 0.5 && app.config.focus.warpY == 0.5 },
-            set: { enabled in
-                app.config.focus.warpX = enabled ? 0.5 : 0
-                app.config.focus.warpY = enabled ? 0.5 : 0
-            }
-        )
-    }
-
     var body: some View {
         Form {
             Section {
                 Toggle("Keep windows tidy", isOn: $app.config.window.enabled)
                 Toggle("Keep windows on screen", isOn: $app.config.window.keepOnScreen)
+                    .disabled(!app.config.window.enabled)
                 Toggle(
                     "Keep maximized windows maximized",
                     isOn: $app.config.window.preserveMaximized
                 )
-                Toggle("Center the cursor on focus", isOn: centerCursor)
+                .disabled(!app.config.window.enabled)
             } header: {
                 Text("Window Keeper")
             } footer: {

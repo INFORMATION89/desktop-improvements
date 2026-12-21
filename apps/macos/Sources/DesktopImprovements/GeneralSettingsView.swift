@@ -75,6 +75,11 @@ struct GeneralSettingsView: View {
                 Button("Open Login Items settings") {
                     app.login.openSystemSettings()
                 }
+                Button("Reveal config in Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting(
+                        [URL(fileURLWithPath: app.configPath)]
+                    )
+                }
                 if let error = app.login.lastError {
                     Text(error)
                         .foregroundStyle(.red)

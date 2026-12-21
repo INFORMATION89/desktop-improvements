@@ -81,6 +81,11 @@ struct BrowserSettingsView: View {
                     .padding(.vertical, Metrics.spacingXS)
                 }
 
+                if app.config.browser.rules.isEmpty {
+                    Text("No rules yet. Add one to send a site to a specific browser.")
+                        .foregroundStyle(.secondary)
+                }
+
                 HStack {
                     Button("Add rule") {
                         app.config.browser.rules.append(
@@ -102,7 +107,8 @@ struct BrowserSettingsView: View {
 
             Section("Test a URL") {
                 HStack {
-                    TextField("https://example.com", text: $testURL)
+                    TextField("URL", text: $testURL)
+                        .labelsHidden()
                     Button("Open") {
                         if let url = URL(string: testURL) {
                             app.browser.open(url: url, settings: app.config.browser)
