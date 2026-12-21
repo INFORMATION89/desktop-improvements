@@ -88,6 +88,7 @@ struct MenuBarView: View {
         Button("Settings…") {
             SettingsWindowController.shared.show(app: app)
         }
+        .keyboardShortcut(",", modifiers: .command)
         Divider()
         Text(app.focus.running ? "Focus engine: running" : "Focus engine: stopped")
             .font(.caption)

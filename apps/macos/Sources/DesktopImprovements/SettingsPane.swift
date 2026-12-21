@@ -2,10 +2,10 @@ import Combine
 import Foundation
 
 enum SettingsPane: String, CaseIterable, Identifiable {
+    case general
     case browsers
     case emoji
     case focus
-    case general
     case layout
     case wallpaper
 
@@ -34,6 +34,6 @@ final class SettingsSelection: ObservableObject {
 
     init() {
         let stored = UserDefaults.standard.string(forKey: "settings.selectedPane")
-        pane = SettingsPane(rawValue: stored ?? "") ?? .focus
+        pane = SettingsPane(rawValue: stored ?? "") ?? .general
     }
 }
