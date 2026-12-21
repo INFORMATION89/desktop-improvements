@@ -123,6 +123,9 @@ struct WallpaperSettingsView: View {
 
             Section {
                 sourceRow("Light", keyPath: \.light)
+                    .onDrop(of: [.fileURL], isTargeted: nil) { providers in
+                        drop(providers, into: \.light)
+                    }
                 Toggle("Use a different source for dark mode", isOn: $pairLightDark)
                     .onChange(of: pairLightDark) { _, enabled in
                         if enabled {
@@ -135,6 +138,9 @@ struct WallpaperSettingsView: View {
                     }
                 if pairLightDark {
                     sourceRow("Dark", keyPath: \.dark)
+                        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
+                            drop(providers, into: \.dark)
+                        }
                 }
                 Picker("Scaling", selection: $app.config.wallpaper.imageScaling) {
                     ForEach(WallpaperScaling.allCases) { scaling in
@@ -265,5 +271,45 @@ struct WallpaperSettingsView: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         app.config.wallpaper[keyPath: keyPath] = url.path
         app.wallpaper.apply(settings: app.config.wallpaper)
+    }
+
+    /// Accept a picture or folder dropped on a source row.
+    private func drop(
+        _ providers: [NSItemProvider],
+        into keyPath: WritableKeyPath<WallpaperSettings, String>
+    ) -> Bool {
+        let lock = NSLock()
+        var paths: [String] = []
+        let group = DispatchGroup()
+
+        for provider in providers
+        where provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+            group.enter()
+            provider.loadItem(
+                forTypeIdentifier: UTType.fileURL.identifier,
+                options: nil
+            ) { item, _ in
+                defer { group.leave() }
+                let url: URL?
+                if let data = item as? Data {
+                    url = URL(dataRepresentation: data, relativeTo: nil)
+                } else if let itemURL = item as? URL {
+                    url = itemURL
+                } else {
+                    url = nil
+                }
+                guard let url else { return }
+                lock.lock()
+                paths.append(url.path)
+                lock.unlock()
+            }
+        }
+
+        group.notify(queue: .main) {
+            guard let path = paths.first else { return }
+            app.config.wallpaper[keyPath: keyPath] = path
+            app.wallpaper.apply(settings: app.config.wallpaper)
+        }
+        return true
     }
 }

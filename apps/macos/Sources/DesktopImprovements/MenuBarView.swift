@@ -52,6 +52,23 @@ struct MenuBarView: View {
                 app.windowKeeper.arrangeWindows()
             }
         }
+        Menu("Wallpaper") {
+            Button("Next") {
+                app.wallpaper.chooseRandom()
+            }
+            Button("Previous") {
+                app.wallpaper.previousWallpaper()
+            }
+            .disabled(app.wallpaper.history.count < 2)
+            Button(app.wallpaper.rotationPaused ? "Resume Rotation" : "Pause Rotation") {
+                app.wallpaper.toggleRotationPause()
+            }
+            Divider()
+            Button("Reveal Current in Finder") {
+                app.wallpaper.revealCurrent()
+            }
+            .disabled(app.wallpaper.lastImage == nil)
+        }
         Divider()
         Button("Route Clipboard URL") {
             routeClipboardURL()

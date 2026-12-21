@@ -25,6 +25,8 @@ final class WallpaperService: ObservableObject {
     /// True when the active source has more than one picture to pick from.
     @Published private(set) var canChooseAnother = false
     @Published private(set) var sourceWarning: String?
+    @Published private(set) var rotationPaused = false
+    private var folderWatchers: [String: DispatchSourceFileSystemObject] = [:]
 
     private var settings = WallpaperSettings()
     private var timer: DispatchSourceTimer?
@@ -74,6 +76,7 @@ final class WallpaperService: ObservableObject {
 
     deinit {
         stop()
+        stopWatchingFolders()
         if let themeObserver {
             DistributedNotificationCenter.default().removeObserver(themeObserver)
         }
@@ -85,6 +88,7 @@ final class WallpaperService: ObservableObject {
     func apply(settings: WallpaperSettings, force: Bool = true) {
         self.settings = settings
         if settings.enabled {
+            watchFolders()
             start()
             // AppState may still be initializing here; wait until the app
             // exists before touching appearances or the desktop.
@@ -93,6 +97,7 @@ final class WallpaperService: ObservableObject {
             }
         } else {
             stop()
+            stopWatchingFolders()
             sourceWarning = nil
         }
     }
@@ -117,6 +122,26 @@ final class WallpaperService: ObservableObject {
         timer = nil
     }
 
+    /// Pause folder rotation without disabling light/dark switching.
+    func toggleRotationPause() {
+        rotationPaused.toggle()
+        if !rotationPaused {
+            applyNow(force: false)
+        }
+    }
+
+    /// Re-apply the previous picture from the history.
+    func previousWallpaper() {
+        guard history.count > 1 else { return }
+        setWallpaper(history[1])
+        updateNext(at: UInt64(Date().timeIntervalSince1970 / 60))
+    }
+
+    func revealCurrent() {
+        guard let lastImage else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: lastImage)])
+    }
+
     /// Pick the current image and apply it if it changed (or `force`).
     func applyNow(force: Bool) {
         guard settings.enabled else { return }
@@ -131,7 +156,16 @@ final class WallpaperService: ObservableObject {
         let tick = settings.rotateMinutes > 0
             ? epochMinutes / UInt64(settings.rotateMinutes)
             : 0
-        let automaticKey = "\(choice.slot)-\(tick)"
+        // While paused, keep the current tick for this slot so nothing rotates;
+        // a slot change (appearance or time) still applies.
+        let automaticKey: String
+        if rotationPaused,
+           let existing = lastAutomaticKey,
+           existing.hasPrefix("\(choice.slot)-") {
+            automaticKey = existing
+        } else {
+            automaticKey = "\(choice.slot)-\(tick)"
+        }
 
         // Nothing due: keep whatever the person chose by hand.
         if !force && automaticKey == lastAutomaticKey {
@@ -266,6 +300,48 @@ final class WallpaperService: ObservableObject {
             .filter { Self.imageExtensions.contains($0.pathExtension.lowercased()) }
             .map(\.path)
             .sorted()
+    }
+
+    private func watchFolders() {
+        let folders = Set(
+            [settings.light, settings.dark].filter { isFolder($0) }
+        )
+        let stale = folderWatchers.keys.filter { !folders.contains($0) }
+        for path in stale {
+            folderWatchers[path]?.cancel()
+            folderWatchers.removeValue(forKey: path)
+        }
+        for path in folders where folderWatchers[path] == nil {
+            let descriptor = open(path, O_EVTONLY)
+            guard descriptor >= 0 else { continue }
+            let source = DispatchSource.makeFileSystemObjectSource(
+                fileDescriptor: descriptor,
+                eventMask: [.write, .rename, .delete],
+                queue: .main
+            )
+            source.setEventHandler { [weak self] in
+                self?.applyNow(force: false)
+            }
+            source.setCancelHandler {
+                close(descriptor)
+            }
+            source.resume()
+            folderWatchers[path] = source
+        }
+    }
+
+    private func stopWatchingFolders() {
+        for watcher in folderWatchers.values {
+            watcher.cancel()
+        }
+        folderWatchers.removeAll()
+    }
+
+    private func isFolder(_ path: String) -> Bool {
+        guard !path.isEmpty else { return false }
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory)
+            && isDirectory.boolValue
     }
 
     private func updateSourceWarning() {
