@@ -15,6 +15,7 @@ struct MenuBarView: View {
                 }
             )
         )
+        .keyboardShortcut("f", modifiers: [.command, .shift])
         Toggle(
             "Emoji shortcodes",
             isOn: Binding(
@@ -25,6 +26,7 @@ struct MenuBarView: View {
                 }
             )
         )
+        .keyboardShortcut("e", modifiers: [.command, .shift])
         Menu("Window Keeper") {
             Toggle(
                 "Keep windows tidy",
@@ -56,13 +58,16 @@ struct MenuBarView: View {
             Button("Next") {
                 app.wallpaper.chooseRandom()
             }
+            .keyboardShortcut("n", modifiers: [.command, .shift])
             Button("Previous") {
                 app.wallpaper.previousWallpaper()
             }
+            .keyboardShortcut("p", modifiers: [.command, .shift])
             .disabled(app.wallpaper.history.count < 2)
             Button(app.wallpaper.rotationPaused ? "Resume Rotation" : "Pause Rotation") {
                 app.wallpaper.toggleRotationPause()
             }
+            .keyboardShortcut("r", modifiers: [.command, .shift])
             Divider()
             Button("Reveal Current in Finder") {
                 app.wallpaper.revealCurrent()
@@ -73,10 +78,12 @@ struct MenuBarView: View {
         Button("Route Clipboard URL") {
             routeClipboardURL()
         }
+        .keyboardShortcut("o", modifiers: [.command, .shift])
         .disabled(clipboardURL() == nil)
         Button("Choose Browser for Clipboard URL…") {
             chooseBrowserForClipboardURL()
         }
+        .keyboardShortcut("b", modifiers: [.command, .shift])
         .disabled(clipboardURL() == nil || app.browser.visibleBrowsers.isEmpty)
         Button("Settings…") {
             SettingsWindowController.shared.show(app: app)

@@ -1,7 +1,6 @@
 # UI audit
 
-Scope: the macOS SwiftUI shell (menu bar item and the six Settings panes:
-General, Focus, Browsers, Emoji, Layout, Wallpaper).
+Scope: the macOS SwiftUI shell (menu bar item and the six Settings panes).
 
 ## Summary
 

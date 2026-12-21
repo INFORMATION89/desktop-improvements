@@ -344,18 +344,10 @@ final class WallpaperService: ObservableObject {
     }
 
     private func expand(_ source: String) -> [String] {
-        guard !source.isEmpty else { return [] }
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: source, isDirectory: &isDirectory) else {
-            return []
-        }
+        let kind = pathKind(source)
+        guard kind.exists else { return [] }
 
-        let files: [String]
-        if isDirectory.boolValue {
-            files = folderImages(at: source)
-        } else {
-            files = [source]
-        }
+        let files = kind.isFolder ? folderImages(at: source) : [source]
         return filterBySize(filterExcluded(files))
     }
 
@@ -513,11 +505,25 @@ final class WallpaperService: ObservableObject {
         folderWatchers.removeAll()
     }
 
-    private func isFolder(_ path: String) -> Bool {
-        guard !path.isEmpty else { return false }
+    private var sourceKindCache: [String: Bool] = [:]
+
+    /// Cached folder check; repeated SwiftUI renders must not hit the disk.
+    func isFolder(_ path: String) -> Bool {
+        pathKind(path).isFolder
+    }
+
+    private func pathKind(_ path: String) -> (exists: Bool, isFolder: Bool) {
+        guard !path.isEmpty else { return (false, false) }
+        if let cached = sourceKindCache[path] {
+            return (true, cached)
+        }
         var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory)
-            && isDirectory.boolValue
+        let exists = FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory)
+        let folder = exists && isDirectory.boolValue
+        if exists {
+            sourceKindCache[path] = folder
+        }
+        return (exists, folder)
     }
 
     private func updateSourceWarning() {

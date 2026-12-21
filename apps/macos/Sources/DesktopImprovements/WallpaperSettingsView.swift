@@ -146,9 +146,7 @@ struct WallpaperSettingsView: View {
     }
 
     private func isFolder(_ path: String) -> Bool {
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory)
-            && isDirectory.boolValue
+        app.wallpaper.isFolder(path)
     }
 
     var body: some View {
@@ -443,15 +441,10 @@ struct WallpaperSettingsView: View {
     private func sourceSummary(for path: String) -> (icon: String, label: String) {
         guard !path.isEmpty else { return ("questionmark", "None") }
         let url = URL(fileURLWithPath: path).standardizedFileURL
-        var isDirectory: ObjCBool = false
-        let exists = FileManager.default.fileExists(
-            atPath: url.path,
-            isDirectory: &isDirectory
-        )
         let name = url.lastPathComponent
         let parent = url.deletingLastPathComponent().lastPathComponent
         let label = parent.isEmpty ? name : "\(parent)/\(name)"
-        let icon = exists && isDirectory.boolValue ? "folder" : "photo"
+        let icon = app.wallpaper.isFolder(path) ? "folder" : "photo"
         return (icon, label)
     }
 

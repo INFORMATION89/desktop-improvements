@@ -247,18 +247,15 @@ struct BrowserSettingsView: View {
                     width: Metrics.appIconSize,
                     height: Metrics.appIconSize
                 )
-                .contentShape(Rectangle())
                 .help("Drag to reorder")
                 .accessibilityLabel("Reorder \(browser.name)")
-                .onDrag {
-                    draggedBrowser = browser
-                    return NSItemProvider(object: browser.bundleID as NSString)
-                }
 
             if let icon = icon(for: browser) {
                 Image(nsImage: icon)
                     .resizable()
                     .frame(width: Metrics.appIconSize, height: Metrics.appIconSize)
+                    // The row moves; the icon itself should not animate.
+                    .transaction { $0.animation = nil }
             }
             Text(browser.name)
 
@@ -280,6 +277,11 @@ struct BrowserSettingsView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Show or hide \(browser.name)")
+        }
+        // Drag the row, not the bare handle: the drag image is the whole row.
+        .onDrag {
+            draggedBrowser = browser
+            return NSItemProvider(object: browser.bundleID as NSString)
         }
     }
 }

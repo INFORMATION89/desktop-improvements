@@ -221,7 +221,7 @@ final class BrowserPickerWindowController: NSObject, NSWindowDelegate {
         hosting.sizingOptions = [.preferredContentSize]
 
         let panel = NSPanel(contentViewController: hosting)
-        panel.styleMask = [.titled, .nonactivatingPanel]
+        panel.styleMask = [.titled]
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
         panel.isOpaque = false
@@ -245,9 +245,11 @@ final class BrowserPickerWindowController: NSObject, NSWindowDelegate {
 
         window = panel
         SettingsWindowController.shared.suspendForPicker()
-        // A non-activating panel must not pull the Settings window forward.
+        // Hide Settings first, then activate: otherwise macOS brings it
+        // forward for a moment before the picker appears.
+        NSApp.activate(ignoringOtherApps: true)
         panel.orderFrontRegardless()
-        panel.makeKey()
+        panel.makeKeyAndOrderFront(nil)
         // Ignore the resign that happens while the panel is being ordered in.
         monitorResign = false
         DispatchQueue.main.asyncAfter(

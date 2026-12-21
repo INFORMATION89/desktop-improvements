@@ -2,10 +2,10 @@ import Combine
 import Foundation
 
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general
-    case focus
     case browsers
     case emoji
+    case focus
+    case general
     case layout
     case wallpaper
 
