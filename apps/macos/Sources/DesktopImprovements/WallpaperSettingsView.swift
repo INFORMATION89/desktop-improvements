@@ -6,6 +6,8 @@ struct WallpaperSettingsView: View {
     @EnvironmentObject private var app: AppState
     @State private var pairLightDark = false
     @State private var previewPath: String?
+    @State private var collectionName = ""
+    @State private var selectedCollection: String?
 
     private var rotateMinutes: Binding<Int> {
         Binding(
@@ -69,6 +71,13 @@ struct WallpaperSettingsView: View {
         Binding(
             get: { Int(app.config.wallpaper.minPixels) },
             set: { app.config.wallpaper.minPixels = UInt32(max(0, $0)) }
+        )
+    }
+
+    private var lowBattery: Binding<Int> {
+        Binding(
+            get: { Int(app.config.wallpaper.lowBatteryPercent) },
+            set: { app.config.wallpaper.lowBatteryPercent = UInt32(max(0, $0)) }
         )
     }
 
@@ -208,6 +217,19 @@ struct WallpaperSettingsView: View {
                             Text("Every \(app.config.wallpaper.rotateMinutes) minutes")
                         }
                     }
+                    Toggle(
+                        "Pause in full-screen apps",
+                        isOn: $app.config.wallpaper.pauseOnFullscreen
+                    )
+                    Toggle(
+                        "Pause on low battery",
+                        isOn: $app.config.wallpaper.pauseOnLowBattery
+                    )
+                    if app.config.wallpaper.pauseOnLowBattery {
+                        Stepper(value: lowBattery, in: 5...50, step: 5) {
+                            Text("At \(app.config.wallpaper.lowBatteryPercent)% or less")
+                        }
+                    }
                 } header: {
                     Text("Rotation")
                 } footer: {
@@ -243,6 +265,40 @@ struct WallpaperSettingsView: View {
                             : "Follows the system appearance."
                     )
                 }
+            }
+
+            Section {
+                if !app.config.wallpaper.collections.isEmpty {
+                    Picker("Saved", selection: $selectedCollection) {
+                        Text("None").tag(String?.none)
+                        ForEach(app.config.wallpaper.collections) { collection in
+                            Text(collection.name).tag(Optional(collection.name))
+                        }
+                    }
+                    HStack {
+                        Button("Load") {
+                            loadCollection()
+                        }
+                        .disabled(selectedCollection == nil)
+                        Button("Delete", role: .destructive) {
+                            deleteCollection()
+                        }
+                        .disabled(selectedCollection == nil)
+                    }
+                }
+                HStack {
+                    TextField("Collection name", text: $collectionName)
+                    Button("Save Current") {
+                        saveCollection()
+                    }
+                    .disabled(
+                        collectionName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    )
+                }
+            } header: {
+                Text("Collections")
+            } footer: {
+                Text("Save the current sources and switching settings, then load them later.")
             }
 
         }
@@ -310,11 +366,41 @@ struct WallpaperSettingsView: View {
         return (icon, label)
     }
 
+    private func loadCollection() {
+        guard let selectedCollection,
+              let collection = app.config.wallpaper.collections.first(
+                  where: { $0.name == selectedCollection }
+              )
+        else { return }
+        collection.apply(to: &app.config.wallpaper)
+        app.wallpaper.apply(settings: app.config.wallpaper)
+    }
+
+    private func saveCollection() {
+        let name = collectionName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        let collection = WallpaperCollection(name: name, from: app.config.wallpaper)
+        if let index = app.config.wallpaper.collections.firstIndex(
+            where: { $0.name == name }
+        ) {
+            app.config.wallpaper.collections[index] = collection
+        } else {
+            app.config.wallpaper.collections.append(collection)
+        }
+        selectedCollection = name
+        collectionName = ""
+    }
+
+    private func deleteCollection() {
+        guard let selectedCollection else { return }
+        app.config.wallpaper.collections.removeAll { $0.name == selectedCollection }
+        self.selectedCollection = nil
+    }
+
     private func choose(
         keyPath: WritableKeyPath<WallpaperSettings, String>,
         folders: Bool
-    ) {
-        let panel = NSOpenPanel()
+    ) {        let panel = NSOpenPanel()
         panel.title = folders ? "Choose a folder" : "Choose a picture"
         panel.canChooseFiles = !folders
         panel.canChooseDirectories = folders

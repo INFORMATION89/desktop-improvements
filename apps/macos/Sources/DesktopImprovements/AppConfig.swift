@@ -121,4 +121,50 @@ struct WallpaperSettings: Codable, Equatable {
     var imageScaling: WallpaperScaling = .fill
     var exclude: [String] = []
     var minPixels: UInt32 = 0
+    var pauseOnFullscreen = true
+    var pauseOnLowBattery = true
+    var lowBatteryPercent: UInt32 = 20
+    var collections: [WallpaperCollection] = []
+}
+
+/// Mirrors `di_core::config::WallpaperCollection`.
+struct WallpaperCollection: Codable, Equatable, Identifiable {
+    var name: String
+    var light: String
+    var dark: String
+    var switchBy: WallpaperSwitch
+    var dayStartMinutes: UInt32
+    var nightStartMinutes: UInt32
+    var rotateMinutes: UInt32
+    var imageScaling: WallpaperScaling
+    var exclude: [String]
+    var minPixels: UInt32
+
+    var id: String { name }
+
+    init(name: String, from config: WallpaperSettings) {
+        self.name = name
+        light = config.light
+        dark = config.dark
+        switchBy = config.switchBy
+        dayStartMinutes = config.dayStartMinutes
+        nightStartMinutes = config.nightStartMinutes
+        rotateMinutes = config.rotateMinutes
+        imageScaling = config.imageScaling
+        exclude = config.exclude
+        minPixels = config.minPixels
+    }
+
+    /// Restore this snapshot. `enabled` and `collections` stay as they are.
+    func apply(to config: inout WallpaperSettings) {
+        config.light = light
+        config.dark = dark
+        config.switchBy = switchBy
+        config.dayStartMinutes = dayStartMinutes
+        config.nightStartMinutes = nightStartMinutes
+        config.rotateMinutes = rotateMinutes
+        config.imageScaling = imageScaling
+        config.exclude = exclude
+        config.minPixels = minPixels
+    }
 }

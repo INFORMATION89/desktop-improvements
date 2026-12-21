@@ -3,6 +3,7 @@ import Combine
 import DICore
 import Foundation
 import ImageIO
+import IOKit.ps
 
 private struct WallpaperChoicePayload: Decodable {
     let slot: String
@@ -174,8 +175,9 @@ final class WallpaperService: ObservableObject {
             : 0
         // While paused, keep the current tick for this slot so nothing rotates;
         // a slot change (appearance or time) still applies.
+        let held = rotationPaused || shouldHoldRotation()
         let automaticKey: String
-        if rotationPaused,
+        if held,
            let existing = lastAutomaticKey,
            existing.hasPrefix("\(choice.slot)-") {
             automaticKey = existing
@@ -364,8 +366,61 @@ final class WallpaperService: ObservableObject {
         return size
     }
 
-    private func watchFolders() {
-        let folders = Set(
+    /// Rotation is held while a full-screen app is in front or the battery is low.
+    private func shouldHoldRotation() -> Bool {
+        if settings.pauseOnFullscreen && frontmostAppIsFullScreen() {
+            return true
+        }
+        if settings.pauseOnLowBattery && isLowBattery() {
+            return true
+        }
+        return false
+    }
+
+    private func frontmostAppIsFullScreen() -> Bool {
+        guard let app = NSWorkspace.shared.frontmostApplication,
+              app.processIdentifier != ProcessInfo.processInfo.processIdentifier
+        else { return false }
+
+        let appElement = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(appElement, Metrics.axMessagingTimeout)
+        var windowValue: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(
+            appElement, kAXFocusedWindowAttribute as CFString, &windowValue
+        ) == .success,
+            let windowValue,
+            let window = axElement(windowValue)
+        else { return false }
+
+        var fullScreenValue: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(
+            window, "AXFullScreen" as CFString, &fullScreenValue
+        ) == .success else { return false }
+        return fullScreenValue as? Bool ?? false
+    }
+
+    private func isLowBattery() -> Bool {
+        guard let snapshot = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+              let sources = IOPSCopyPowerSourcesList(snapshot)?.takeRetainedValue()
+                as? [CFTypeRef]
+        else { return false }
+
+        for source in sources {
+            guard let description = IOPSGetPowerSourceDescription(snapshot, source)?
+                .takeUnretainedValue() as? [String: Any],
+                let state = description[kIOPSPowerSourceStateKey] as? String,
+                state == kIOPSBatteryPowerValue
+            else { continue }
+
+            let current = description[kIOPSCurrentCapacityKey] as? Int ?? 100
+            let maximum = description[kIOPSMaxCapacityKey] as? Int ?? 100
+            let percent = maximum > 0 ? current * 100 / maximum : 100
+            return percent <= Int(settings.lowBatteryPercent)
+        }
+        return false
+    }
+
+    private func watchFolders() {        let folders = Set(
             [settings.light, settings.dark].filter { isFolder($0) }
         )
         let stale = folderWatchers.keys.filter { !folders.contains($0) }

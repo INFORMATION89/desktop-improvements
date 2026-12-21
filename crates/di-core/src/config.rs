@@ -196,6 +196,58 @@ pub struct WallpaperConfig {
     pub exclude: Vec<String>,
     /// Skip images smaller than this many pixels on either side (0 = any).
     pub min_pixels: u32,
+    /// Hold rotation while a full-screen app is in front.
+    pub pause_on_fullscreen: bool,
+    /// Hold rotation on battery below `low_battery_percent`.
+    pub pause_on_low_battery: bool,
+    pub low_battery_percent: u32,
+    /// Saved snapshots of the settings above.
+    pub collections: Vec<WallpaperCollection>,
+}
+
+/// A named snapshot of the wallpaper settings, without other collections.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WallpaperCollection {
+    pub name: String,
+    pub light: String,
+    pub dark: String,
+    pub switch_by: SwitchBy,
+    pub day_start_minutes: u32,
+    pub night_start_minutes: u32,
+    pub rotate_minutes: u32,
+    pub image_scaling: ImageScaling,
+    pub exclude: Vec<String>,
+    pub min_pixels: u32,
+}
+
+impl WallpaperCollection {
+    pub fn from_config(name: String, config: &WallpaperConfig) -> Self {
+        Self {
+            name,
+            light: config.light.clone(),
+            dark: config.dark.clone(),
+            switch_by: config.switch_by,
+            day_start_minutes: config.day_start_minutes,
+            night_start_minutes: config.night_start_minutes,
+            rotate_minutes: config.rotate_minutes,
+            image_scaling: config.image_scaling,
+            exclude: config.exclude.clone(),
+            min_pixels: config.min_pixels,
+        }
+    }
+
+    /// Restore this snapshot. `enabled` and `collections` are left alone.
+    pub fn apply_to(&self, config: &mut WallpaperConfig) {
+        config.light = self.light.clone();
+        config.dark = self.dark.clone();
+        config.switch_by = self.switch_by;
+        config.day_start_minutes = self.day_start_minutes;
+        config.night_start_minutes = self.night_start_minutes;
+        config.rotate_minutes = self.rotate_minutes;
+        config.image_scaling = self.image_scaling;
+        config.exclude = self.exclude.clone();
+        config.min_pixels = self.min_pixels;
+    }
 }
 
 /// Mirrors the scaling choices in macOS Desktop settings.
@@ -221,6 +273,10 @@ impl Default for WallpaperConfig {
             image_scaling: ImageScaling::Fill,
             exclude: Vec::new(),
             min_pixels: 0,
+            pause_on_fullscreen: true,
+            pause_on_low_battery: true,
+            low_battery_percent: 20,
+            collections: Vec::new(),
         }
     }
 }
@@ -364,5 +420,29 @@ mod tests {
         assert_eq!(config, Config::default());
         assert!(path.exists());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn collection_roundtrip() {
+        let mut config = WallpaperConfig {
+            enabled: true,
+            light: "light".into(),
+            dark: "dark".into(),
+            rotate_minutes: 15,
+            ..WallpaperConfig::default()
+        };
+        let collection = WallpaperCollection::from_config("Work".into(), &config);
+        assert_eq!(collection.name, "Work");
+
+        config.light = "other".into();
+        config.rotate_minutes = 0;
+        collection.apply_to(&mut config);
+
+        assert_eq!(config.light, "light");
+        assert_eq!(config.rotate_minutes, 15);
+        assert!(
+            config.enabled,
+            "loading a collection must not disable the wallpaper"
+        );
     }
 }
