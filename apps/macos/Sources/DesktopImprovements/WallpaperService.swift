@@ -122,6 +122,7 @@ final class WallpaperService: ObservableObject {
 
         let epochMinutes = UInt64(Date().timeIntervalSince1970 / 60)
         guard let choice = choose(at: epochMinutes) else { return }
+        lastSlot = choice.slot
 
         let tick = settings.rotateMinutes > 0
             ? epochMinutes / UInt64(settings.rotateMinutes)
@@ -130,7 +131,7 @@ final class WallpaperService: ObservableObject {
 
         // Nothing due: keep whatever the person chose by hand.
         if !force && automaticKey == lastAutomaticKey {
-            canChooseAnother = filesForCurrentSlot().count > 1
+            canChooseAnother = files(for: choice.slot).count > 1
             updateNext(at: epochMinutes)
             return
         }
@@ -138,29 +139,34 @@ final class WallpaperService: ObservableObject {
         UserDefaults.standard.set(automaticKey, forKey: Self.automaticKeyDefaultsKey)
 
         if force || choice.path != lastImage {
-            lastSlot = choice.slot
             setWallpaper(choice.path)
         }
-        canChooseAnother = filesForCurrentSlot().count > 1
+        canChooseAnother = files(for: choice.slot).count > 1
         updateNext(at: epochMinutes)
     }
 
-    /// Apply another picture from the active folder at random.
+    /// Apply another picture from the currently active folder at random.
     func chooseRandom() {
-        let files = filesForCurrentSlot()
+        let epochMinutes = UInt64(Date().timeIntervalSince1970 / 60)
+        // Ask the core which slot is active right now instead of trusting a
+        // cached one: the mode may have changed while nothing was applied.
+        guard let current = choose(at: epochMinutes) else { return }
+        let files = files(for: current.slot)
         let candidates = files.filter { $0 != lastImage }
-        guard let pick = candidates.randomElement() else { return }
+        guard let pick = (candidates.isEmpty ? files : candidates).randomElement() else {
+            return
+        }
 
+        lastSlot = current.slot
         setWallpaper(pick)
         canChooseAnother = files.count > 1
-        let epochMinutes = UInt64(Date().timeIntervalSince1970 / 60)
         updateNext(at: epochMinutes)
     }
 
     /// Apply one specific image, for example from the history carousel.
     func select(path: String) {
         setWallpaper(path)
-        canChooseAnother = filesForCurrentSlot().count > 1
+        canChooseAnother = files(for: lastSlot ?? "").count > 1
         let epochMinutes = UInt64(Date().timeIntervalSince1970 / 60)
         updateNext(at: epochMinutes)
     }
@@ -173,8 +179,8 @@ final class WallpaperService: ObservableObject {
         return UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark"
     }
 
-    private func filesForCurrentSlot() -> [String] {
-        switch lastSlot {
+    private func files(for slot: String) -> [String] {
+        switch slot {
         case "dark":
             return darkFiles.isEmpty ? lightFiles : darkFiles
         case "light":
