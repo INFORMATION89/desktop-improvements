@@ -5,7 +5,6 @@ import UniformTypeIdentifiers
 struct BrowserSettingsView: View {
     @EnvironmentObject private var app: AppState
     @State private var testURL = "https://github.com"
-    @State private var draggedBrowser: InstalledBrowser?
 
     private var matchedTarget: BrowserTarget? {
         guard let url = URL(string: testURL) else { return nil }
@@ -28,7 +27,7 @@ struct BrowserSettingsView: View {
     }
 
     var body: some View {
-        Form {
+        List {
             Section {
                 Toggle("Enable browser routing", isOn: $app.config.browser.enabled)
                 Picker(
@@ -70,21 +69,10 @@ struct BrowserSettingsView: View {
                     }
                 ) { browser in
                     browserRow(browser)
-                        .onDrop(
-                            of: [.text],
-                            delegate: BrowserDropDelegate(
-                                target: browser,
-                                dragged: $draggedBrowser,
-                                move: { from, to in
-                                    app.browser.move(from: from, to: to)
-                                }
-                            )
-                        )
                 }
-                .animation(
-                    .spring(response: 0.3, dampingFraction: 0.86),
-                    value: app.browser.browsers
-                )
+                .onMove { source, destination in
+                    app.browser.move(fromOffsets: source, toOffset: destination)
+                }
 
                 HStack {
                     Button("Reload browsers") {
@@ -236,20 +224,11 @@ struct BrowserSettingsView: View {
                 }
             }
         }
-        .formStyle(.grouped)
+        .listStyle(.inset)
     }
 
     private func browserRow(_ browser: InstalledBrowser) -> some View {
         HStack(spacing: Metrics.spacingS) {
-            Image(systemName: "line.3.horizontal")
-                .foregroundStyle(.tertiary)
-                .frame(
-                    width: Metrics.appIconSize,
-                    height: Metrics.appIconSize
-                )
-                .help("Drag to reorder")
-                .accessibilityLabel("Reorder \(browser.name)")
-
             if let icon = icon(for: browser) {
                 Image(nsImage: icon)
                     .resizable()
@@ -276,30 +255,5 @@ struct BrowserSettingsView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Show or hide \(browser.name)")
         }
-        // Drag the row, not the bare handle: the drag image is the whole row.
-        .onDrag {
-            draggedBrowser = browser
-            return NSItemProvider(object: browser.bundleID as NSString)
-        }
-    }
-}
-
-private struct BrowserDropDelegate: DropDelegate {
-    let target: InstalledBrowser
-    @Binding var dragged: InstalledBrowser?
-    let move: (InstalledBrowser, InstalledBrowser) -> Void
-
-    func dropEntered(info: DropInfo) {
-        guard let dragged, dragged != target else { return }
-        move(dragged, target)
-    }
-
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: .move)
-    }
-
-    func performDrop(info: DropInfo) -> Bool {
-        dragged = nil
-        return true
     }
 }

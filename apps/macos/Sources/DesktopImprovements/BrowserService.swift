@@ -42,20 +42,38 @@ final class BrowserService: ObservableObject {
         browsers.filter { !hiddenBrowserIDs.contains($0.bundleID) }
     }
 
-    /// Reorder by dragging: place `source` where `target` is.
-    func move(from source: InstalledBrowser, to target: InstalledBrowser) {
-        guard source != target,
-              let from = browsers.firstIndex(of: source),
-              let to = browsers.firstIndex(of: target)
-        else { return }
-
+    /// Native list reordering. Hidden browsers stay at the end of the array,
+    /// so the visible section's indices map directly onto the prefix.
+    func move(fromOffsets source: IndexSet, toOffset destination: Int) {
         var ordered = browsers
-        let item = ordered.remove(at: from)
-        ordered.insert(item, at: to)
+        ordered.move(fromOffsets: source, toOffset: destination)
         browsers = ordered
-
         preferredOrder = ordered.map(\.bundleID)
         UserDefaults.standard.set(preferredOrder, forKey: Self.orderKey)
+    }
+
+    private func sorted(_ list: [InstalledBrowser]) -> [InstalledBrowser] {
+        list.sorted { first, second in
+            let firstHidden = hiddenBrowserIDs.contains(first.bundleID)
+            let secondHidden = hiddenBrowserIDs.contains(second.bundleID)
+            if firstHidden != secondHidden {
+                return !firstHidden
+            }
+
+            let firstIndex = preferredOrder.firstIndex(of: first.bundleID)
+            let secondIndex = preferredOrder.firstIndex(of: second.bundleID)
+            switch (firstIndex, secondIndex) {
+            case let (a?, b?):
+                return a < b
+            case (_?, nil):
+                return true
+            case (nil, _?):
+                return false
+            default:
+                return first.name.localizedCaseInsensitiveCompare(second.name)
+                    == .orderedAscending
+            }
+        }
     }
 
     func setHidden(_ browser: InstalledBrowser, hidden: Bool) {
@@ -68,6 +86,7 @@ final class BrowserService: ObservableObject {
             Array(hiddenBrowserIDs),
             forKey: Self.hiddenKey
         )
+        browsers = sorted(browsers)
     }
 
     func appURL(for bundleID: String) -> URL? {
@@ -130,18 +149,7 @@ final class BrowserService: ObservableObject {
             byID[bundleID] = InstalledBrowser(name: name, bundleID: bundleID)
         }
 
-        browsers = byID.values.sorted { first, second in
-            let firstIndex = preferredOrder.firstIndex(of: first.bundleID)
-            let secondIndex = preferredOrder.firstIndex(of: second.bundleID)
-            switch (firstIndex, secondIndex) {
-            case let (a?, b?): return a < b
-            case (_?, nil): return true
-            case (nil, _?): return false
-            default:
-                return first.name.localizedCaseInsensitiveCompare(second.name)
-                    == .orderedAscending
-            }
-        }
+        browsers = sorted(Array(byID.values))
     }
 
     func open(url: URL, settings: BrowserSettings) {

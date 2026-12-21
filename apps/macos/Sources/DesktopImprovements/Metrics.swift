@@ -30,6 +30,7 @@ enum Metrics {
     static let pickerCorner: CGFloat = 12
     static let pickerCommitDelayMs: Int = 180
     static let pickerResignArmMs: Int = 300
+    static let pickerSelectionSeconds: Double = 0.12
     static let pickerFadeInSeconds: Double = 0.18
     static let pickerFadeOutSeconds: Double = 0.15
 

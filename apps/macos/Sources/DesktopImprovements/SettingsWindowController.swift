@@ -12,7 +12,6 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSToolbarDeleg
     static let shared = SettingsWindowController()
 
     private var window: NSWindow?
-    private var suspendedForPicker = false
     private var control: NSSegmentedControl?
     private let selection = SettingsSelection()
 
@@ -29,16 +28,9 @@ final class SettingsWindowController: NSObject, NSWindowDelegate, NSToolbarDeleg
     }
 
     /// Keep Settings out of the way while the browser picker is in front.
+    /// It is not restored automatically; the next `show` brings it back.
     func suspendForPicker() {
-        guard let window, window.isVisible else { return }
-        suspendedForPicker = true
-        window.orderOut(nil)
-    }
-
-    func resumeAfterPicker() {
-        guard suspendedForPicker else { return }
-        suspendedForPicker = false
-        window?.orderFront(nil)
+        window?.orderOut(nil)
     }
 
     func windowWillClose(_ notification: Notification) {

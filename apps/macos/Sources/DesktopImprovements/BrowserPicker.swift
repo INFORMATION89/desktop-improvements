@@ -64,13 +64,15 @@ struct BrowserPickerView: View {
         }
         .onMoveCommand { direction in
             guard committing == nil else { return }
-            switch direction {
-            case .up:
-                highlighted = max(0, highlighted - 1)
-            case .down:
-                highlighted = min(min(9, browsers.count) - 1, highlighted + 1)
-            default:
-                break
+            withAnimation(.easeOut(duration: Metrics.pickerSelectionSeconds)) {
+                switch direction {
+                case .up:
+                    highlighted = max(0, highlighted - 1)
+                case .down:
+                    highlighted = min(min(9, browsers.count) - 1, highlighted + 1)
+                default:
+                    break
+                }
             }
         }
         .onKeyPress { press in
@@ -101,7 +103,9 @@ struct BrowserPickerView: View {
     private func commit(_ browser: InstalledBrowser) {
         guard committing == nil else { return }
         committing = browser
-        highlighted = browsers.firstIndex(of: browser) ?? highlighted
+        withAnimation(.easeOut(duration: Metrics.pickerSelectionSeconds)) {
+            highlighted = browsers.firstIndex(of: browser) ?? highlighted
+        }
         let remembersSite = remember
         DispatchQueue.main.asyncAfter(
             deadline: .now() + .milliseconds(Metrics.pickerCommitDelayMs)
@@ -159,7 +163,9 @@ struct BrowserPickerView: View {
         .buttonStyle(.plain)
         .onHover { hovering in
             guard committing == nil, hovering else { return }
-            highlighted = index
+            withAnimation(.easeOut(duration: Metrics.pickerSelectionSeconds)) {
+                highlighted = index
+            }
         }
     }
 
@@ -203,7 +209,7 @@ final class BrowserPickerWindowController: NSObject, NSWindowDelegate {
         browsers: [InstalledBrowser],
         onPick: @escaping (InstalledBrowser, Bool) -> Void
     ) {
-        close(animated: false, restoreSettings: false)
+        close(animated: false)
         guard !browsers.isEmpty else { return }
 
         let view = BrowserPickerView(
@@ -211,10 +217,10 @@ final class BrowserPickerWindowController: NSObject, NSWindowDelegate {
             browsers: browsers,
             onPick: { [weak self] browser, remember in
                 onPick(browser, remember)
-                self?.close(restoreSettings: false)
+                self?.close()
             },
             onCancel: { [weak self] in
-                self?.close(restoreSettings: true)
+                self?.close()
             }
         )
         let hosting = NSHostingController(rootView: view)
@@ -263,22 +269,13 @@ final class BrowserPickerWindowController: NSObject, NSWindowDelegate {
         }
     }
 
-    func close(animated: Bool = true, restoreSettings: Bool = true) {
+    func close(animated: Bool = true) {
         monitorResign = false
-        guard let panel = window else {
-            if restoreSettings {
-                SettingsWindowController.shared.resumeAfterPicker()
-            }
-            return
-        }
+        guard let panel = window else { return }
         window = nil
-        Diagnostics.log("picker.close restore=\(restoreSettings)")
 
         let finish = {
             panel.orderOut(nil)
-            if restoreSettings {
-                SettingsWindowController.shared.resumeAfterPicker()
-            }
         }
 
         guard animated else {
@@ -296,7 +293,7 @@ final class BrowserPickerWindowController: NSObject, NSWindowDelegate {
     func windowDidResignKey(_ notification: Notification) {
         guard window != nil, monitorResign else { return }
         Diagnostics.log("picker.resign")
-        close(restoreSettings: true)
+        close()
     }
 
     /// Put the panel next to the pointer, kept inside the screen.
