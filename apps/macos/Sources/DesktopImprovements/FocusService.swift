@@ -404,13 +404,20 @@ final class FocusService: ObservableObject {
         let ownPID = ProcessInfo.processInfo.processIdentifier
 
         for info in list {
-            guard let layer = info[kCGWindowLayer as String] as? Int, layer == 0 else {
-                continue
-            }
             guard let bounds = info[kCGWindowBounds as String] as? NSDictionary,
                   let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary),
                   rect.contains(point)
             else { continue }
+
+            let layer = info[kCGWindowLayer as String] as? Int ?? 0
+            if layer > 0 {
+                // A menu, popover, HUD or the Dock sits above normal windows.
+                // Focusing the window behind it would dismiss it.
+                return nil
+            }
+            if layer < 0 {
+                continue
+            }
 
             let pid = info[kCGWindowOwnerPID as String] as? Int32 ?? 0
             guard pid != ownPID else { continue }
