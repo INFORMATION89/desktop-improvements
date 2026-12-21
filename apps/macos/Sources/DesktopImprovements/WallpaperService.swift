@@ -37,6 +37,7 @@ final class WallpaperService: ObservableObject {
     private var lightFiles: [String] = []
     private var darkFiles: [String] = []
     private var pixelSizeCache: [String: CGSize] = [:]
+    private var folderCache: [String: (modified: Date?, files: [String])] = [:]
 
     private struct ScreenPlan {
         let screen: NSScreen
@@ -351,19 +352,35 @@ final class WallpaperService: ObservableObject {
 
         let files: [String]
         if isDirectory.boolValue {
-            let url = URL(fileURLWithPath: source)
-            let contents = (try? FileManager.default.contentsOfDirectory(
-                at: url,
-                includingPropertiesForKeys: nil
-            )) ?? []
-            files = contents
-                .filter { Self.imageExtensions.contains($0.pathExtension.lowercased()) }
-                .map(\.path)
-                .sorted()
+            files = folderImages(at: source)
         } else {
             files = [source]
         }
         return filterBySize(filterExcluded(files))
+    }
+
+    /// Directory contents are cached until the folder's modification date
+    /// changes, so the 30 s timer does not re-enumerate a cloud folder.
+    private func folderImages(at path: String) -> [String] {
+        let url = URL(fileURLWithPath: path)
+        let modified = (try? url.resourceValues(
+            forKeys: [.contentModificationDateKey]
+        ))?.contentModificationDate
+
+        if let cached = folderCache[path], cached.modified == modified {
+            return cached.files
+        }
+
+        let contents = (try? FileManager.default.contentsOfDirectory(
+            at: url,
+            includingPropertiesForKeys: nil
+        )) ?? []
+        let files = contents
+            .filter { Self.imageExtensions.contains($0.pathExtension.lowercased()) }
+            .map(\.path)
+            .sorted()
+        folderCache[path] = (modified, files)
+        return files
     }
 
     private func filterExcluded(_ files: [String]) -> [String] {

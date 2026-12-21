@@ -78,7 +78,7 @@ struct WallpaperCarousel: View {
                         onSelect(item.path)
                     } label: {
                         ZStack(alignment: .bottomLeading) {
-                            thumbnail(item.path)
+                            WallpaperThumbnail(path: item.path)
                             Text(item.label)
                                 .font(.caption2)
                                 .padding(.horizontal, Metrics.spacingXS)
@@ -148,44 +148,52 @@ struct WallpaperCarousel: View {
         }
     }
 
-    @ViewBuilder
-    private func thumbnail(_ path: String) -> some View {
-        if let image = WallpaperImage.thumbnail(
-            at: path,
-            maxPixelSize: Metrics.carouselPixelSize
-        ) {
-            Image(nsImage: image)
-                .resizable()
-                .aspectRatio(contentMode: .fill)
-                .frame(
-                    width: Metrics.carouselThumbWidth,
-                    height: Metrics.carouselThumbHeight
+}
+
+private struct WallpaperThumbnail: View {
+    let path: String
+    @State private var image: NSImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+            } else {
+                RoundedRectangle(
+                    cornerRadius: Metrics.carouselCorner,
+                    style: .continuous
                 )
-                .clipShape(
-                    RoundedRectangle(
-                        cornerRadius: Metrics.carouselCorner,
-                        style: .continuous
-                    )
-                )
-        } else {
+                .fill(.quaternary)
+                .overlay {
+                    Image(systemName: "photo")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .frame(
+            width: Metrics.carouselThumbWidth,
+            height: Metrics.carouselThumbHeight
+        )
+        .clipShape(
             RoundedRectangle(
                 cornerRadius: Metrics.carouselCorner,
                 style: .continuous
             )
-            .fill(.quaternary)
-            .frame(
-                width: Metrics.carouselThumbWidth,
-                height: Metrics.carouselThumbHeight
-            )
-            .overlay {
-                Image(systemName: "photo")
-                    .foregroundStyle(.secondary)
-            }
+        )
+        .task(id: path) {
+            let loaded = await Task.detached(priority: .userInitiated) {
+                WallpaperImage.thumbnail(
+                    at: path,
+                    maxPixelSize: Metrics.carouselPixelSize
+                )
+            }.value
+            guard !Task.isCancelled else { return }
+            image = loaded
         }
     }
 }
-
-/// Full-size picture sheet opened from the preview.
 struct WallpaperQuickLook: View {
     let path: String
     let onClose: () -> Void
