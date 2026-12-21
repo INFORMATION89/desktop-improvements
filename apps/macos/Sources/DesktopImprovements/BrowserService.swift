@@ -20,10 +20,70 @@ struct BrowserProfile: Identifiable, Hashable {
 /// Browser discovery and URL routing (the Browserino behaviour).
 final class BrowserService: ObservableObject {
     @Published private(set) var browsers: [InstalledBrowser] = []
+    @Published private(set) var hiddenBrowserIDs: Set<String> = []
+
     private var profileCache: [String: [BrowserProfile]] = [:]
+    private var preferredOrder: [String] = []
+
+    private static let orderKey = "browser.order"
+    private static let hiddenKey = "browser.hidden"
 
     init() {
+        preferredOrder = UserDefaults.standard.stringArray(forKey: Self.orderKey) ?? []
+        hiddenBrowserIDs = Set(
+            UserDefaults.standard.stringArray(forKey: Self.hiddenKey) ?? []
+        )
         refresh()
+    }
+
+    /// Browsers offered in menus and the picker, in the saved order.
+    var visibleBrowsers: [InstalledBrowser] {
+        browsers.filter { !hiddenBrowserIDs.contains($0.bundleID) }
+    }
+
+    func move(browser: InstalledBrowser, up: Bool) {
+        guard let index = browsers.firstIndex(of: browser) else { return }
+        let target = up ? index - 1 : index + 1
+        guard browsers.indices.contains(target) else { return }
+        var ordered = browsers
+        ordered.swapAt(index, target)
+        browsers = ordered
+        preferredOrder = ordered.map(\.bundleID)
+        UserDefaults.standard.set(preferredOrder, forKey: Self.orderKey)
+    }
+
+    func setHidden(_ browser: InstalledBrowser, hidden: Bool) {
+        if hidden {
+            hiddenBrowserIDs.insert(browser.bundleID)
+        } else {
+            hiddenBrowserIDs.remove(browser.bundleID)
+        }
+        UserDefaults.standard.set(
+            Array(hiddenBrowserIDs),
+            forKey: Self.hiddenKey
+        )
+    }
+
+    func appURL(for bundleID: String) -> URL? {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
+    }
+
+    /// Ask macOS to make this app the http/https handler. It then receives
+    /// links and routes them, which is Browserino's core behaviour.
+    func setAsDefaultBrowser() {
+        let bundleURL = Bundle.main.bundleURL
+        for scheme in ["http", "https"] {
+            NSWorkspace.shared.setDefaultApplication(
+                at: bundleURL,
+                toOpenURLsWithScheme: scheme
+            ) { error in
+                if let error {
+                    Diagnostics.log(
+                        "default-browser.error \(scheme) \(error.localizedDescription)"
+                    )
+                }
+            }
+        }
     }
 
     func refresh() {
@@ -51,8 +111,17 @@ final class BrowserService: ObservableObject {
             byID[bundleID] = InstalledBrowser(name: name, bundleID: bundleID)
         }
 
-        browsers = byID.values.sorted {
-            $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        browsers = byID.values.sorted { first, second in
+            let firstIndex = preferredOrder.firstIndex(of: first.bundleID)
+            let secondIndex = preferredOrder.firstIndex(of: second.bundleID)
+            switch (firstIndex, secondIndex) {
+            case let (a?, b?): return a < b
+            case (_?, nil): return true
+            case (nil, _?): return false
+            default:
+                return first.name.localizedCaseInsensitiveCompare(second.name)
+                    == .orderedAscending
+            }
         }
     }
 
@@ -70,9 +139,18 @@ final class BrowserService: ObservableObject {
 
         guard let target,
               let bundleID = target.bundleId,
-              let appURL = NSWorkspace.shared.urlForApplication(
-                withBundleIdentifier: bundleID
-              ) else {
+              let browser = browsers.first(where: { $0.bundleID == bundleID })
+        else {
+            NSWorkspace.shared.open(url)
+            return
+        }
+        open(url: url, in: browser, profile: target.profile)
+    }
+
+    func open(url: URL, in browser: InstalledBrowser, profile: String? = nil) {
+        guard let appURL = NSWorkspace.shared.urlForApplication(
+            withBundleIdentifier: browser.bundleID
+        ) else {
             NSWorkspace.shared.open(url)
             return
         }
@@ -80,9 +158,9 @@ final class BrowserService: ObservableObject {
         // Chromium browsers accept a profile directory on the command line.
         // NSWorkspace cannot pass arguments, so launch the executable directly
         // and let the running browser instance handle it.
-        if let profile = target.profile,
+        if let profile,
            !profile.isEmpty,
-           Self.supportsProfiles.contains(bundleID),
+           Self.supportsProfiles.contains(browser.bundleID),
            let executable = Bundle(url: appURL)?.executableURL {
             let process = Process()
             process.executableURL = executable

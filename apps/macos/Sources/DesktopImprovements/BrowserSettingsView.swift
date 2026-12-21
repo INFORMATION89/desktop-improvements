@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct BrowserSettingsView: View {
@@ -19,6 +20,11 @@ struct BrowserSettingsView: View {
             ?? target.browser
     }
 
+    private func icon(for browser: InstalledBrowser) -> NSImage? {
+        guard let url = app.browser.appURL(for: browser.bundleID) else { return nil }
+        return NSWorkspace.shared.icon(forFile: url.path)
+    }
+
     var body: some View {
         Form {
             Section {
@@ -31,12 +37,25 @@ struct BrowserSettingsView: View {
                     )
                 ) {
                     Text("System default").tag("")
-                    ForEach(app.browser.browsers) { browser in
+                    ForEach(app.browser.visibleBrowsers) { browser in
                         Text(browser.name).tag(browser.bundleID)
                     }
                 }
+                Button("Make Default Browser") {
+                    app.browser.setAsDefaultBrowser()
+                }
             } footer: {
-                Text("Used when no rule matches.")
+                Text("Used when no rule matches. Making it the default lets macOS send links to this app, which routes them.")
+            }
+
+            Section {
+                ForEach(app.browser.browsers) { browser in
+                    browserRow(browser)
+                }
+            } header: {
+                Text("Detected browsers")
+            } footer: {
+                Text("Order and visibility apply to the menus and the picker. Hidden browsers stay available to existing rules.")
             }
 
             Section {
@@ -124,6 +143,16 @@ struct BrowserSettingsView: View {
                 HStack {
                     TextField("URL", text: $testURL)
                         .labelsHidden()
+                    Button("Choose…") {
+                        guard let url = URL(string: testURL) else { return }
+                        BrowserPickerWindowController.shared.show(
+                            url: url,
+                            browsers: app.browser.visibleBrowsers
+                        ) { browser in
+                            app.browser.open(url: url, in: browser)
+                        }
+                    }
+                    .disabled(app.browser.visibleBrowsers.isEmpty)
                     Button("Open") {
                         if let url = URL(string: testURL) {
                             app.browser.open(url: url, settings: app.config.browser)
@@ -148,5 +177,51 @@ struct BrowserSettingsView: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    private func browserRow(_ browser: InstalledBrowser) -> some View {
+        HStack(spacing: Metrics.spacingS) {
+            if let icon = icon(for: browser) {
+                Image(nsImage: icon)
+                    .resizable()
+                    .frame(width: Metrics.appIconSize, height: Metrics.appIconSize)
+            }
+            Text(browser.name)
+
+            Spacer()
+
+            Button {
+                app.browser.move(browser: browser, up: true)
+            } label: {
+                Image(systemName: "chevron.up")
+            }
+            .buttonStyle(.plain)
+            .disabled(app.browser.browsers.first == browser)
+            .accessibilityLabel("Move \(browser.name) up")
+
+            Button {
+                app.browser.move(browser: browser, up: false)
+            } label: {
+                Image(systemName: "chevron.down")
+            }
+            .buttonStyle(.plain)
+            .disabled(app.browser.browsers.last == browser)
+            .accessibilityLabel("Move \(browser.name) down")
+
+            Button {
+                app.browser.setHidden(
+                    browser,
+                    hidden: !app.browser.hiddenBrowserIDs.contains(browser.bundleID)
+                )
+            } label: {
+                Image(
+                    systemName: app.browser.hiddenBrowserIDs.contains(browser.bundleID)
+                        ? "eye.slash"
+                        : "eye"
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Show or hide \(browser.name)")
+        }
     }
 }

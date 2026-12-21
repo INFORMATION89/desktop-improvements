@@ -44,4 +44,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Also set LSUIElement in Info.plist for the bundled app.
         NSApp.setActivationPolicy(.accessory)
     }
+
+    /// Links delivered because this app is the default http/https handler.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls {
+            AppRouter.shared.handle(url)
+        }
+    }
 }

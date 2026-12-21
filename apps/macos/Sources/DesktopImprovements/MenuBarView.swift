@@ -74,6 +74,10 @@ struct MenuBarView: View {
             routeClipboardURL()
         }
         .disabled(clipboardURL() == nil)
+        Button("Choose Browser for Clipboard URL…") {
+            chooseBrowserForClipboardURL()
+        }
+        .disabled(clipboardURL() == nil || app.browser.visibleBrowsers.isEmpty)
         Button("Settings…") {
             SettingsWindowController.shared.show(app: app)
         }
@@ -96,5 +100,15 @@ struct MenuBarView: View {
     private func routeClipboardURL() {
         guard let url = clipboardURL() else { return }
         app.browser.open(url: url, settings: app.config.browser)
+    }
+
+    private func chooseBrowserForClipboardURL() {
+        guard let url = clipboardURL() else { return }
+        BrowserPickerWindowController.shared.show(
+            url: url,
+            browsers: app.browser.visibleBrowsers
+        ) { browser in
+            app.browser.open(url: url, in: browser)
+        }
     }
 }

@@ -57,6 +57,8 @@ final class AppState: ObservableObject {
                 self?.persistNow()
             }
             .store(in: &cancellables)
+
+        AppRouter.shared.app = self
     }
 
     private static func defaultConfigPath() -> String {
