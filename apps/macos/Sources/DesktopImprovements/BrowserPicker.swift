@@ -203,7 +203,7 @@ final class BrowserPickerWindowController {
         hosting.sizingOptions = [.preferredContentSize]
 
         let panel = NSPanel(contentViewController: hosting)
-        panel.styleMask = [.titled]
+        panel.styleMask = [.titled, .nonactivatingPanel]
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
         panel.isOpaque = false
@@ -211,6 +211,7 @@ final class BrowserPickerWindowController {
         panel.hasShadow = true
         panel.isMovable = false
         panel.becomesKeyOnlyIfNeeded = false
+        panel.hidesOnDeactivate = false
         panel.animationBehavior = .none
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
@@ -224,8 +225,9 @@ final class BrowserPickerWindowController {
         panel.alphaValue = 0
 
         window = panel
-        NSApp.activate(ignoringOtherApps: true)
-        panel.makeKeyAndOrderFront(nil)
+        // A non-activating panel must not pull the Settings window forward.
+        panel.orderFrontRegardless()
+        panel.makeKey()
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.12
             panel.animator().alphaValue = 1

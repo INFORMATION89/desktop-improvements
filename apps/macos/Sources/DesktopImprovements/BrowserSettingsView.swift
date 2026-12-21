@@ -64,7 +64,11 @@ struct BrowserSettingsView: View {
             }
 
             Section {
-                ForEach(app.browser.browsers) { browser in
+                ForEach(
+                    app.browser.browsers.filter {
+                        !app.browser.hiddenBrowserIDs.contains($0.bundleID)
+                    }
+                ) { browser in
                     browserRow(browser)
                         .onDrop(
                             of: [.text],
@@ -72,7 +76,9 @@ struct BrowserSettingsView: View {
                                 target: browser,
                                 dragged: $draggedBrowser,
                                 move: { from, to in
-                                    app.browser.move(from: from, to: to)
+                                    withAnimation(.snappy) {
+                                        app.browser.move(from: from, to: to)
+                                    }
                                 }
                             )
                         )
@@ -83,13 +89,31 @@ struct BrowserSettingsView: View {
                         app.browser.refresh()
                     }
                     Button("Sort Alphabetically") {
-                        app.browser.sortAlphabetically()
+                        withAnimation(.snappy) {
+                            app.browser.sortAlphabetically()
+                        }
                     }
                 }
             } header: {
                 Text("Detected browsers")
             } footer: {
                 Text("Drag to reorder. The order and visibility apply to the menus and the picker. Hidden browsers stay available to existing rules.")
+            }
+
+            if !app.browser.hiddenBrowserIDs.isEmpty {
+                Section {
+                    ForEach(
+                        app.browser.browsers.filter {
+                            app.browser.hiddenBrowserIDs.contains($0.bundleID)
+                        }
+                    ) { browser in
+                        browserRow(browser)
+                    }
+                } header: {
+                    Text("Hidden")
+                } footer: {
+                    Text("Hidden browsers are not offered in menus or the picker. Existing rules still work.")
+                }
             }
 
             Section {
@@ -239,10 +263,12 @@ struct BrowserSettingsView: View {
             Spacer()
 
             Button {
-                app.browser.setHidden(
-                    browser,
-                    hidden: !app.browser.hiddenBrowserIDs.contains(browser.bundleID)
-                )
+                withAnimation(.snappy) {
+                    app.browser.setHidden(
+                        browser,
+                        hidden: !app.browser.hiddenBrowserIDs.contains(browser.bundleID)
+                    )
+                }
             } label: {
                 Image(
                     systemName: app.browser.hiddenBrowserIDs.contains(browser.bundleID)
