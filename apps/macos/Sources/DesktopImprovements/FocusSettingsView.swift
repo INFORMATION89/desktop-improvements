@@ -58,12 +58,6 @@ struct FocusSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Focus follows mouse", isOn: $app.config.focus.enabled)
-            } footer: {
-                Text("Use the pointer to switch between windows.")
-            }
-
-            Section {
                 LabeledContent("Settle time") {
                     HStack {
                         Slider(value: settle, in: 0...100)
@@ -96,13 +90,17 @@ struct FocusSettingsView: View {
             }
 
             Section {
-                Toggle("Raise the hovered window", isOn: $app.config.focus.raiseWindow)
+                Toggle("Focus follows mouse", isOn: $app.config.focus.enabled)
                 Toggle("Focus the hovered window", isOn: $app.config.focus.focusWindow)
+                    .disabled(!app.config.focus.enabled)
+                Toggle("Raise it above other windows", isOn: $app.config.focus.raiseWindow)
+                    .disabled(!app.config.focus.enabled)
                 Toggle("Focus on click instead of hover", isOn: $app.config.focus.clickToFocus)
+                    .disabled(!app.config.focus.enabled)
             } header: {
                 Text("Behaviour")
             } footer: {
-                Text("Focus sends keyboard input to the hovered window. Raise brings the hovered window to the front.")
+                Text("macOS requires activating the app to focus a window. Raise additionally orders all of the app's windows and puts this one on top.")
             }
 
             Section {

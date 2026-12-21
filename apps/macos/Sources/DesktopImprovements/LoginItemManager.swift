@@ -82,12 +82,11 @@ final class LoginItemManager: ObservableObject {
         let currentPath = Bundle.main.bundlePath
         let savedPath = UserDefaults.standard.string(forKey: registeredPathKey)
         let pathMatches = savedPath == nil || savedPath == currentPath
-        let action = Core.loginPlan(
-            desired: desired,
-            status: status,
-            pathMatches: pathMatches
-        )
+        let action = Core.loginPlan(desired: desired, status: status, pathMatches: pathMatches)
         let service = SMAppService.mainApp
+        Diagnostics.log(
+            "login.reconcile desired=\(desired) status=\(status.rawValue) path=\(pathMatches) action=\(action.rawValue)"
+        )
 
         do {
             switch action {
@@ -110,8 +109,13 @@ final class LoginItemManager: ObservableObject {
             lastError = nil
         } catch {
             lastError = error.localizedDescription
+            Diagnostics.log("login.error \(error.localizedDescription)")
         }
         refresh()
+        // SMAppService reports status asynchronously; check again shortly.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+            self?.refresh()
+        }
     }
 
     func openSystemSettings() {
