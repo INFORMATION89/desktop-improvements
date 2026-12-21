@@ -10,8 +10,8 @@ struct BrowserPickerView: View {
     let onCancel: () -> Void
 
     @State private var highlighted = 0
-    @State private var hovered: Int?
     @State private var remember = false
+    @State private var committing: InstalledBrowser?
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -63,6 +63,7 @@ struct BrowserPickerView: View {
             focused = true
         }
         .onMoveCommand { direction in
+            guard committing == nil else { return }
             switch direction {
             case .up:
                 highlighted = max(0, highlighted - 1)
@@ -73,16 +74,17 @@ struct BrowserPickerView: View {
             }
         }
         .onKeyPress { press in
+            guard committing == nil else { return .handled }
             if let digit = Int(press.characters),
                digit >= 1,
                digit <= min(9, browsers.count) {
-                onPick(browsers[digit - 1], remember)
+                commit(browsers[digit - 1])
                 return .handled
             }
             switch press.key {
             case .return:
                 if browsers.indices.contains(highlighted) {
-                    onPick(browsers[highlighted], remember)
+                    commit(browsers[highlighted])
                 }
                 return .handled
             case .escape:
@@ -94,10 +96,24 @@ struct BrowserPickerView: View {
         }
     }
 
+    /// Pin the highlight on the chosen row for a moment so the selection
+    /// reads as a real choice, then let the panel close.
+    private func commit(_ browser: InstalledBrowser) {
+        guard committing == nil else { return }
+        committing = browser
+        highlighted = browsers.firstIndex(of: browser) ?? highlighted
+        let remembersSite = remember
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + .milliseconds(Metrics.pickerCommitDelayMs)
+        ) {
+            onPick(browser, remembersSite)
+        }
+    }
+
     private func row(index: Int, browser: InstalledBrowser) -> some View {
         let selected = index == highlighted
         return Button {
-            onPick(browser, remember)
+            commit(browser)
         } label: {
             HStack(spacing: Metrics.spacingS) {
                 if let icon = icon(for: browser) {
@@ -131,11 +147,7 @@ struct BrowserPickerView: View {
                     cornerRadius: Metrics.pickerRowCorner,
                     style: .continuous
                 )
-                .fill(
-                    selected
-                        ? Color.accentColor
-                        : (index == hovered ? Color.secondary.opacity(0.2) : Color.clear)
-                )
+                .fill(selected ? Color.accentColor : Color.clear)
             )
             .contentShape(
                 RoundedRectangle(
@@ -146,7 +158,8 @@ struct BrowserPickerView: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering in
-            hovered = hovering ? index : nil
+            guard committing == nil, hovering else { return }
+            highlighted = index
         }
     }
 
@@ -190,7 +203,7 @@ final class BrowserPickerWindowController: NSObject, NSWindowDelegate {
         browsers: [InstalledBrowser],
         onPick: @escaping (InstalledBrowser, Bool) -> Void
     ) {
-        close()
+        close(animated: false)
         guard !browsers.isEmpty else { return }
 
         let view = BrowserPickerView(
@@ -237,21 +250,37 @@ final class BrowserPickerWindowController: NSObject, NSWindowDelegate {
         panel.makeKey()
         // Ignore the resign that happens while the panel is being ordered in.
         monitorResign = false
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + .milliseconds(Metrics.pickerResignArmMs)
+        ) { [weak self] in
             self?.monitorResign = true
         }
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.12
+            context.duration = Metrics.pickerFadeInSeconds
             panel.animator().alphaValue = 1
         }
     }
 
-    func close() {
+    func close(animated: Bool = true) {
         monitorResign = false
-        let panel = window
+        guard let panel = window else {
+            SettingsWindowController.shared.resumeAfterPicker()
+            return
+        }
         window = nil
-        panel?.orderOut(nil)
-        SettingsWindowController.shared.resumeAfterPicker()
+
+        guard animated else {
+            panel.orderOut(nil)
+            SettingsWindowController.shared.resumeAfterPicker()
+            return
+        }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Metrics.pickerFadeOutSeconds
+            panel.animator().alphaValue = 0
+        } completionHandler: {
+            panel.orderOut(nil)
+            SettingsWindowController.shared.resumeAfterPicker()
+        }
     }
 
     func windowDidResignKey(_ notification: Notification) {

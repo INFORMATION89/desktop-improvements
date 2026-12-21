@@ -28,6 +28,10 @@ enum Metrics {
     static let pickerRowCorner: CGFloat = 8
     static let pickerBadgeCorner: CGFloat = 4
     static let pickerCorner: CGFloat = 12
+    static let pickerCommitDelayMs: Int = 180
+    static let pickerResignArmMs: Int = 300
+    static let pickerFadeInSeconds: Double = 0.1
+    static let pickerFadeOutSeconds: Double = 0.08
 
     // Focus engine
     static let axMessagingTimeout: Float = 0.25
