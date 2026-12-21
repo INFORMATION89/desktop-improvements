@@ -24,6 +24,7 @@ final class WallpaperService: ObservableObject {
     @Published private(set) var nextImage: String?
     /// True when the active source has more than one picture to pick from.
     @Published private(set) var canChooseAnother = false
+    @Published private(set) var sourceWarning: String?
 
     private var settings = WallpaperSettings()
     private var timer: DispatchSourceTimer?
@@ -92,6 +93,7 @@ final class WallpaperService: ObservableObject {
             }
         } else {
             stop()
+            sourceWarning = nil
         }
     }
 
@@ -120,6 +122,7 @@ final class WallpaperService: ObservableObject {
         guard settings.enabled else { return }
         lightFiles = expand(settings.light)
         darkFiles = expand(settings.dark)
+        updateSourceWarning()
 
         let epochMinutes = UInt64(Date().timeIntervalSince1970 / 60)
         guard let choice = choose(at: epochMinutes) else { return }
@@ -265,6 +268,22 @@ final class WallpaperService: ObservableObject {
             .sorted()
     }
 
+    private func updateSourceWarning() {
+        guard settings.enabled else {
+            sourceWarning = nil
+            return
+        }
+        if settings.light.isEmpty && settings.dark.isEmpty {
+            sourceWarning = "Choose a picture or folder."
+        } else if !settings.light.isEmpty && lightFiles.isEmpty {
+            sourceWarning = "No pictures found in the light source."
+        } else if !settings.dark.isEmpty && darkFiles.isEmpty {
+            sourceWarning = "No pictures found in the dark source."
+        } else {
+            sourceWarning = nil
+        }
+    }
+
     private func setWallpaper(_ path: String) {
         guard FileManager.default.fileExists(atPath: path) else {
             lastError = "The wallpaper file no longer exists."
@@ -298,23 +317,31 @@ final class WallpaperService: ObservableObject {
 
     private func write(_ path: String) {
         let started = Date()
-        let url = URL(fileURLWithPath: path)
+        let url = URL(fileURLWithPath: path).standardizedFileURL
         let options: [NSWorkspace.DesktopImageOptionKey: Any] = [
-            .imageScaling: NSImageScaling.scaleProportionallyUpOrDown.rawValue,
-            .allowClipping: true,
+            .imageScaling: settings.imageScaling.imageScaling.rawValue,
+            .allowClipping: settings.imageScaling.allowsClipping,
         ]
         var failure: String?
+        var wroteAny = false
         for screen in NSScreen.screens {
+            // Space changes re-apply the current picture; skip screens that
+            // already show it instead of writing again.
+            if NSWorkspace.shared.desktopImageURL(for: screen)?.standardizedFileURL == url {
+                continue
+            }
             do {
                 try NSWorkspace.shared.setDesktopImageURL(
                     url,
                     for: screen,
                     options: options
                 )
+                wroteAny = true
             } catch {
                 failure = error.localizedDescription
             }
         }
+        guard wroteAny || failure != nil else { return }
         let elapsed = Int(Date().timeIntervalSince(started) * 1000)
         Diagnostics.log(
             "wallpaper.apply \(path) \(elapsed)ms\(failure.map { " error=\($0)" } ?? "")"

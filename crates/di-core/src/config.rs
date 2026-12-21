@@ -190,6 +190,18 @@ pub struct WallpaperConfig {
     pub night_start_minutes: u32,
     /// Rotate through the folder every N minutes (0 = never).
     pub rotate_minutes: u32,
+    /// How the picture is fitted to the screen.
+    pub image_scaling: ImageScaling,
+}
+
+/// Mirrors the scaling choices in macOS Desktop settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ImageScaling {
+    Fill,
+    Fit,
+    Stretch,
+    Center,
 }
 
 impl Default for WallpaperConfig {
@@ -202,6 +214,7 @@ impl Default for WallpaperConfig {
             day_start_minutes: 7 * 60,
             night_start_minutes: 19 * 60,
             rotate_minutes: 0,
+            image_scaling: ImageScaling::Fill,
         }
     }
 }

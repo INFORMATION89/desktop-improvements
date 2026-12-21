@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 // Mirrors `di_core::config::Config`. JSON goes through snake_case conversion,
@@ -78,6 +79,36 @@ enum WallpaperSwitch: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+enum WallpaperScaling: String, Codable, CaseIterable, Identifiable {
+    case fill
+    case fit
+    case stretch
+    case center
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .fill: return "Fill"
+        case .fit: return "Fit"
+        case .stretch: return "Stretch"
+        case .center: return "Center"
+        }
+    }
+
+    var imageScaling: NSImageScaling {
+        switch self {
+        case .fill, .fit: return .scaleProportionallyUpOrDown
+        case .stretch: return .scaleAxesIndependently
+        case .center: return .scaleNone
+        }
+    }
+
+    var allowsClipping: Bool {
+        self == .fill
+    }
+}
+
 /// Mirrors `di_core::config::WallpaperConfig`.
 struct WallpaperSettings: Codable, Equatable {
     var enabled = false
@@ -87,4 +118,5 @@ struct WallpaperSettings: Codable, Equatable {
     var dayStartMinutes: UInt32 = 7 * 60
     var nightStartMinutes: UInt32 = 19 * 60
     var rotateMinutes: UInt32 = 0
+    var imageScaling: WallpaperScaling = .fill
 }

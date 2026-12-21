@@ -27,6 +27,9 @@ title bar is transparent and the toolbar floats as a capsule.
 | Rotation was deterministic (same order every cycle) | Seeded random image per rotation tick, stable within a tick and different across ticks/launches |
 | Every random click synchronously wrote the desktop before updating the UI | UI updates immediately; system writes are coalesced to the last request and their elapsed time is logged |
 | 6K preview decoded on the main thread | Async ImageIO downsample, cancelled when the path changes |
+| Wallpaper always used fill scaling | Fill, Fit, Stretch or Center, matching macOS Desktop settings |
+| Re-wrote the picture on every Space change | Skips screens that already show it |
+| Empty or unreachable sources failed silently | Inline warning in the Wallpaper pane |
 | Launch forced the automatic choice | The current desktop image and the automatic key are persisted, so a restart only changes the wallpaper when appearance or rotation advanced |
 | Full-window glass hurt contrast | Opaque content; vibrancy only where the system uses it |
 | Title bar had its own background | `titlebarAppearsTransparent` |

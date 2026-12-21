@@ -136,6 +136,16 @@ struct WallpaperSettingsView: View {
                 if pairLightDark {
                     sourceRow("Dark", keyPath: \.dark)
                 }
+                Picker("Scaling", selection: $app.config.wallpaper.imageScaling) {
+                    ForEach(WallpaperScaling.allCases) { scaling in
+                        Text(scaling.title).tag(scaling)
+                    }
+                }
+                if let warning = app.wallpaper.sourceWarning {
+                    Label(warning, systemImage: "exclamationmark.triangle")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
             } header: {
                 Text("Pictures")
             } footer: {
