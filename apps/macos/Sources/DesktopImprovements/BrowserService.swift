@@ -107,7 +107,10 @@ final class BrowserService: ObservableObject {
         }
 
         var byID: [String: InstalledBrowser] = [:]
+        let ownBundleID = Bundle.main.bundleIdentifier
         for bundleID in bundleIDs {
+            // This app routes links; it must never be offered as a target.
+            guard bundleID != ownBundleID else { continue }
             guard let url = NSWorkspace.shared.urlForApplication(
                 withBundleIdentifier: bundleID
             ) else { continue }
@@ -146,13 +149,18 @@ final class BrowserService: ObservableObject {
               let bundleID = target.bundleId,
               let browser = browsers.first(where: { $0.bundleID == bundleID })
         else {
-            NSWorkspace.shared.open(url)
+            // Unknown target: use a real browser, never ourselves.
+            if let fallback = visibleBrowsers.first {
+                open(url: url, in: fallback)
+            }
             return
         }
         open(url: url, in: browser, profile: target.profile)
     }
 
     func open(url: URL, in browser: InstalledBrowser, profile: String? = nil) {
+        // Never hand a link back to ourselves: that would loop.
+        guard browser.bundleID != Bundle.main.bundleIdentifier else { return }
         guard let appURL = NSWorkspace.shared.urlForApplication(
             withBundleIdentifier: browser.bundleID
         ) else {

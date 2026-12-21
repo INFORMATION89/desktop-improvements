@@ -34,3 +34,24 @@ func axValue(_ value: CFTypeRef) -> AXValue? {
     guard CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
     return unsafeBitCast(value, to: AXValue.self)
 }
+
+/// The focused (or main) window of an app element.
+func axFocusedWindow(of app: AXUIElement) -> AXUIElement? {
+    for attribute in [kAXFocusedWindowAttribute, kAXMainWindowAttribute] {
+        var value: CFTypeRef?
+        if AXUIElementCopyAttributeValue(app, attribute as CFString, &value) == .success,
+           let value, let window = axElement(value) {
+            return window
+        }
+    }
+    return nil
+}
+
+/// AXFullScreen is documented but has no C constant on every SDK.
+func axIsFullScreen(_ window: AXUIElement) -> Bool {
+    var value: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(
+        window, "AXFullScreen" as CFString, &value
+    ) == .success else { return false }
+    return value as? Bool ?? false
+}

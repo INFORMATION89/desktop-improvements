@@ -338,14 +338,7 @@ final class WindowKeeperService: ObservableObject {
     }
 
     private func focusedWindow(of app: AXUIElement) -> AXUIElement? {
-        for attribute in [kAXFocusedWindowAttribute, kAXMainWindowAttribute] {
-            var value: CFTypeRef?
-            if AXUIElementCopyAttributeValue(app, attribute as CFString, &value) == .success,
-               let value, let window = axElement(value) {
-                return window
-            }
-        }
-        return nil
+        axFocusedWindow(of: app)
     }
 
     private func windowElements(of app: AXUIElement) -> [AXUIElement] {
