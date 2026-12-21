@@ -203,7 +203,7 @@ final class BrowserPickerWindowController: NSObject, NSWindowDelegate {
         browsers: [InstalledBrowser],
         onPick: @escaping (InstalledBrowser, Bool) -> Void
     ) {
-        close(animated: false)
+        close(animated: false, restoreSettings: false)
         guard !browsers.isEmpty else { return }
 
         let view = BrowserPickerView(
@@ -211,10 +211,10 @@ final class BrowserPickerWindowController: NSObject, NSWindowDelegate {
             browsers: browsers,
             onPick: { [weak self] browser, remember in
                 onPick(browser, remember)
-                self?.close()
+                self?.close(restoreSettings: false)
             },
             onCancel: { [weak self] in
-                self?.close()
+                self?.close(restoreSettings: true)
             }
         )
         let hosting = NSHostingController(rootView: view)
@@ -263,31 +263,40 @@ final class BrowserPickerWindowController: NSObject, NSWindowDelegate {
         }
     }
 
-    func close(animated: Bool = true) {
+    func close(animated: Bool = true, restoreSettings: Bool = true) {
         monitorResign = false
         guard let panel = window else {
-            SettingsWindowController.shared.resumeAfterPicker()
+            if restoreSettings {
+                SettingsWindowController.shared.resumeAfterPicker()
+            }
             return
         }
         window = nil
+        Diagnostics.log("picker.close restore=\(restoreSettings)")
+
+        let finish = {
+            panel.orderOut(nil)
+            if restoreSettings {
+                SettingsWindowController.shared.resumeAfterPicker()
+            }
+        }
 
         guard animated else {
-            panel.orderOut(nil)
-            SettingsWindowController.shared.resumeAfterPicker()
+            finish()
             return
         }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = Metrics.pickerFadeOutSeconds
             panel.animator().alphaValue = 0
         } completionHandler: {
-            panel.orderOut(nil)
-            SettingsWindowController.shared.resumeAfterPicker()
+            finish()
         }
     }
 
     func windowDidResignKey(_ notification: Notification) {
         guard window != nil, monitorResign else { return }
-        close()
+        Diagnostics.log("picker.resign")
+        close(restoreSettings: true)
     }
 
     /// Put the panel next to the pointer, kept inside the screen.

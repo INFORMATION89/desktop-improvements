@@ -254,8 +254,6 @@ struct BrowserSettingsView: View {
                 Image(nsImage: icon)
                     .resizable()
                     .frame(width: Metrics.appIconSize, height: Metrics.appIconSize)
-                    // The row moves; the icon itself should not animate.
-                    .transaction { $0.animation = nil }
             }
             Text(browser.name)
 
