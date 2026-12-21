@@ -23,9 +23,8 @@ enum Metrics {
 
     // Controls
     static let appIconSize: CGFloat = 16
-    static let pickerWidth: CGFloat = 340
-    static let pickerHeight: CGFloat = 460
-    static let pickerIconSize: CGFloat = 24
+    static let pickerWidth: CGFloat = 300
+    static let pickerIconSize: CGFloat = 20
     static let pickerRowCorner: CGFloat = 8
     static let pickerBadgeCorner: CGFloat = 4
     static let pickerCorner: CGFloat = 12

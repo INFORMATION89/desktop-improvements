@@ -12,44 +12,19 @@ struct BrowserPickerView: View {
     @State private var highlighted = 0
     @State private var hovered: Int?
     @State private var remember = false
-    @State private var appeared = false
     @FocusState private var focused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(spacing: Metrics.spacingXS) {
-                        ForEach(
-                            Array(browsers.prefix(9).enumerated()),
-                            id: \.element.id
-                        ) { index, browser in
-                            row(index: index, browser: browser)
-                                .id(index)
-                        }
-                    }
-                    .padding(Metrics.spacingM)
-                }
-                .onMoveCommand { direction in
-                    switch direction {
-                    case .up:
-                        highlighted = max(0, highlighted - 1)
-                    case .down:
-                        highlighted = min(min(9, browsers.count) - 1, highlighted + 1)
-                    default:
-                        return
-                    }
-                    proxy.scrollTo(highlighted, anchor: .center)
+            VStack(spacing: Metrics.spacingXS) {
+                ForEach(
+                    Array(browsers.prefix(9).enumerated()),
+                    id: \.element.id
+                ) { index, browser in
+                    row(index: index, browser: browser)
                 }
             }
-
-            if url.host != nil {
-                Toggle("Remember for this site", isOn: $remember)
-                    .toggleStyle(.checkbox)
-                    .font(.caption)
-                    .padding(.horizontal, Metrics.spacingM)
-                    .padding(.bottom, Metrics.spacingS)
-            }
+            .padding(Metrics.spacingM)
 
             Divider()
 
@@ -63,11 +38,17 @@ struct BrowserPickerView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer()
+                if url.host != nil {
+                    Toggle("Remember", isOn: $remember)
+                        .toggleStyle(.checkbox)
+                        .font(.caption)
+                        .help("Always open this site in the chosen browser")
+                }
             }
             .padding(.horizontal, Metrics.spacingM)
             .padding(.vertical, Metrics.spacingS)
         }
-        .frame(width: Metrics.pickerWidth, height: Metrics.pickerHeight)
+        .frame(width: Metrics.pickerWidth)
         .background(VisualEffect(material: .popover))
         .clipShape(
             RoundedRectangle(
@@ -75,15 +56,20 @@ struct BrowserPickerView: View {
                 style: .continuous
             )
         )
-        .opacity(appeared ? 1 : 0)
-        .scaleEffect(appeared ? 1 : 0.98)
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
         .onAppear {
             focused = true
-            withAnimation(.easeOut(duration: 0.15)) {
-                appeared = true
+        }
+        .onMoveCommand { direction in
+            switch direction {
+            case .up:
+                highlighted = max(0, highlighted - 1)
+            case .down:
+                highlighted = min(min(9, browsers.count) - 1, highlighted + 1)
+            default:
+                break
             }
         }
         .onKeyPress { press in
@@ -138,7 +124,7 @@ struct BrowserPickerView: View {
                     )
             }
             .padding(.horizontal, Metrics.spacingS)
-            .padding(.vertical, Metrics.spacingS)
+            .padding(.vertical, Metrics.spacingXS)
             .foregroundStyle(selected ? Color.white : Color.primary)
             .background(
                 RoundedRectangle(
@@ -214,6 +200,8 @@ final class BrowserPickerWindowController {
             }
         )
         let hosting = NSHostingController(rootView: view)
+        hosting.sizingOptions = [.preferredContentSize]
+
         let panel = NSPanel(contentViewController: hosting)
         panel.styleMask = [.titled]
         panel.titleVisibility = .hidden
@@ -223,24 +211,55 @@ final class BrowserPickerWindowController {
         panel.hasShadow = true
         panel.isMovable = false
         panel.becomesKeyOnlyIfNeeded = false
+        panel.animationBehavior = .none
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.isReleasedWhenClosed = false
         panel.standardWindowButton(.closeButton)?.isHidden = true
         panel.standardWindowButton(.miniaturizeButton)?.isHidden = true
         panel.standardWindowButton(.zoomButton)?.isHidden = true
-        panel.setContentSize(
-            NSSize(width: Metrics.pickerWidth, height: Metrics.pickerHeight)
-        )
-        panel.center()
+
+        panel.layoutIfNeeded()
+        position(panel)
+        panel.alphaValue = 0
 
         window = panel
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.12
+            panel.animator().alphaValue = 1
+        }
     }
 
     func close() {
         window?.orderOut(nil)
         window = nil
+    }
+
+    /// Put the panel next to the pointer, kept inside the screen.
+    private func position(_ panel: NSPanel) {
+        let mouse = NSEvent.mouseLocation
+        let offset = Metrics.spacingS
+        let screen = NSScreen.screens.first { $0.frame.contains(mouse) }
+            ?? NSScreen.main
+        guard let visible = screen?.visibleFrame else {
+            panel.center()
+            return
+        }
+
+        var origin = NSPoint(
+            x: mouse.x + offset,
+            y: mouse.y - panel.frame.height - offset
+        )
+        origin.x = min(
+            max(visible.minX + offset, origin.x),
+            visible.maxX - panel.frame.width - offset
+        )
+        origin.y = min(
+            max(visible.minY + offset, origin.y),
+            visible.maxY - panel.frame.height - offset
+        )
+        panel.setFrameOrigin(origin)
     }
 }

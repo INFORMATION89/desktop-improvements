@@ -207,6 +207,8 @@ final class FocusService: ObservableObject {
                 cancelDeadline()
                 return
             }
+            // Do not fight a window drag or a text selection.
+            guard NSEvent.pressedMouseButtons & 0x1 == 0 else { return }
             let point = event.location
             lastCursor = point
             // Self-heal a missed Control key-up: never stay suppressed.
@@ -495,6 +497,11 @@ final class FocusService: ObservableObject {
 
     @discardableResult
     private func activate(_ window: HoverWindow) -> Bool {
+        // Do not pull focus out of a full-screen app (video, presentation).
+        if frontmostAppIsFullScreen() {
+            Diagnostics.log("activate.skip-fullscreen \(window.bundleId)")
+            return true
+        }
         guard let application = NSRunningApplication(processIdentifier: window.pid) else {
             axApps.removeValue(forKey: window.pid)
             axWindows.removeValue(forKey: window.pid)
@@ -574,6 +581,15 @@ final class FocusService: ObservableObject {
             || mainError == .success
             || raiseError == .success
             || application.isActive
+    }
+
+    private func frontmostAppIsFullScreen() -> Bool {
+        guard let app = NSWorkspace.shared.frontmostApplication,
+              app.processIdentifier != ProcessInfo.processInfo.processIdentifier
+        else { return false }
+        let element = appElement(pid: app.processIdentifier)
+        guard let window = axFocusedWindow(of: element) else { return false }
+        return axIsFullScreen(window)
     }
 
     private func appElement(pid: pid_t) -> AXUIElement {
