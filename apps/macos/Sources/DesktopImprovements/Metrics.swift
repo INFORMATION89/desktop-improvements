@@ -29,11 +29,11 @@ enum Metrics {
     static let warpCenter: Double = 0.5
 
     // Window keeper
-    static let keeperPollMs: Int = 250
-    static let keeperPollLeewayMs: Int = 50
+    static let keeperPollMs: Int = 150
+    static let keeperPollLeewayMs: Int = 25
     static let keeperApplyGuardMs: UInt64 = 400
-    static let keeperPostDropGraceMs: UInt64 = 500
-    static let keeperPostDropTickMs: Int = 520
+    static let keeperPostDropGraceMs: UInt64 = 350
+    static let keeperPostDropTickMs: Int = 380
     static let animationDuration: Double = 0.3
     static let animationMinimumFrameDelta: CGFloat = 1
     static let animationMinimumIntervalMs: Int = 8

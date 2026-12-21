@@ -201,6 +201,27 @@ final class WindowKeeperService: ObservableObject {
         }
 
         let visible = visibleAXFrame(for: frame)
+
+        // A window dropped across two displays is completed on the display
+        // that holds most of it: centered if it fits, maximized if it doesn't.
+        if settings.keepOnScreen, straddlesDisplays(frame) {
+            let target = frame.width <= visible.width && frame.height <= visible.height
+                ? CGRect(
+                    x: visible.midX - frame.width / 2,
+                    y: visible.midY - frame.height / 2,
+                    width: frame.width,
+                    height: frame.height
+                )
+                : visible
+            if target.deviation(from: frame) >= Metrics.animationMinimumFrameDelta {
+                lastApplied = (target, now)
+                animate(to: target, window: window)
+                corrections += 1
+                lastAction = "Finished \(app.localizedName ?? "a window") on the destination display"
+            }
+            return
+        }
+
         let frameJSON = encode(AXRectPayload(frame))
         let visibleJSON = encode(AXRectPayload(visible))
         let raw = frameJSON.withCString { framePointer in
@@ -396,23 +417,56 @@ final class WindowKeeperService: ObservableObject {
         }
     }
 
-    /// Convert the Cocoa visible frame (bottom-left origin) into AX coordinates
-    /// (top-left origin) for the screen containing the window.
-    private func visibleAXFrame(for axFrame: CGRect) -> CGRect {
-        let cocoa = CGRect(
+    private func cocoaFrame(for axFrame: CGRect) -> CGRect {
+        CGRect(
             x: axFrame.minX,
             y: mainDisplayHeight - axFrame.maxY,
             width: axFrame.width,
             height: axFrame.height
         )
-        let screen = NSScreen.screens.first { $0.frame.intersects(cocoa) } ?? NSScreen.main
-        guard let visible = screen?.visibleFrame else { return axFrame }
-        return CGRect(
-            x: visible.minX,
-            y: mainDisplayHeight - visible.maxY,
-            width: visible.width,
-            height: visible.height
+    }
+
+    private func axCoordinates(from cocoa: CGRect) -> CGRect {
+        CGRect(
+            x: cocoa.minX,
+            y: mainDisplayHeight - cocoa.maxY,
+            width: cocoa.width,
+            height: cocoa.height
         )
+    }
+
+    private func bestScreen(for cocoa: CGRect) -> NSScreen? {
+        var best: (screen: NSScreen, area: CGFloat)?
+        for screen in NSScreen.screens {
+            let intersection = screen.frame.intersection(cocoa)
+            let area = intersection.isNull ? 0 : intersection.width * intersection.height
+            if area > (best?.area ?? 0) {
+                best = (screen, area)
+            }
+        }
+        if let best, best.area > 0 {
+            return best.screen
+        }
+        return NSScreen.screens.first {
+            $0.frame.contains(CGPoint(x: cocoa.midX, y: cocoa.midY))
+        } ?? NSScreen.main
+    }
+
+    private func straddlesDisplays(_ axFrame: CGRect) -> Bool {
+        let cocoa = cocoaFrame(for: axFrame)
+        let overlapping = NSScreen.screens.filter {
+            let intersection = $0.frame.intersection(cocoa)
+            return !intersection.isNull && intersection.width > 1 && intersection.height > 1
+        }
+        return overlapping.count > 1
+    }
+
+    /// Convert the Cocoa visible frame (bottom-left origin) into AX coordinates
+    /// (top-left origin) for the screen that holds most of the window.
+    private func visibleAXFrame(for axFrame: CGRect) -> CGRect {
+        let cocoa = cocoaFrame(for: axFrame)
+        guard let visible = bestScreen(for: cocoa)?.visibleFrame else { return axFrame }
+        return axCoordinates(from: visible)
     }
 
     // MARK: - Utilities
