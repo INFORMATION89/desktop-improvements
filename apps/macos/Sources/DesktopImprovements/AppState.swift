@@ -17,6 +17,9 @@ final class AppState: ObservableObject {
 
     private var cancellables = Set<AnyCancellable>()
     private var pendingPersist: DispatchWorkItem?
+    /// Last wallpaper settings handed to the service, so unrelated toggles
+    /// (like focus-follows-mouse) do not re-apply the picture.
+    private var appliedWallpaper: WallpaperSettings?
 
     init() {
         configPath = Self.defaultConfigPath()
@@ -26,6 +29,7 @@ final class AppState: ObservableObject {
         emoji.apply(settings: config.emoji)
         windowKeeper.apply(settings: config.window)
         wallpaper.apply(settings: config.wallpaper, force: false)
+        appliedWallpaper = config.wallpaper
         // Self-heal the login item on every launch, even if the user never
         // opens settings.
         login.reconcile(desired: config.login.launchAtLogin)
@@ -95,7 +99,10 @@ final class AppState: ObservableObject {
         focus.apply(settings: config.focus)
         emoji.apply(settings: config.emoji)
         windowKeeper.apply(settings: config.window)
-        wallpaper.apply(settings: config.wallpaper)
+        if config.wallpaper != appliedWallpaper {
+            appliedWallpaper = config.wallpaper
+            wallpaper.apply(settings: config.wallpaper)
+        }
         // … but disk writes and login-item reconciliation are debounced.
         pendingPersist?.cancel()
         let work = DispatchWorkItem { [weak self] in
