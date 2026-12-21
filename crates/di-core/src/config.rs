@@ -208,6 +208,18 @@ pub struct WallpaperConfig {
     pub low_battery_percent: u32,
     /// Saved snapshots of the settings above.
     pub collections: Vec<WallpaperCollection>,
+    /// Use per-display sources below instead of one global pair.
+    pub per_display: bool,
+    pub displays: Vec<DisplayWallpaper>,
+}
+
+/// Overrides for one display, matched by its localized name.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DisplayWallpaper {
+    pub name: String,
+    pub light: String,
+    pub dark: String,
+    pub scaling: Option<ImageScaling>,
 }
 
 /// A named snapshot of the wallpaper settings, without other collections.
@@ -284,6 +296,8 @@ impl Default for WallpaperConfig {
             pause_on_low_battery: true,
             low_battery_percent: 20,
             collections: Vec::new(),
+            per_display: false,
+            displays: Vec::new(),
         }
     }
 }

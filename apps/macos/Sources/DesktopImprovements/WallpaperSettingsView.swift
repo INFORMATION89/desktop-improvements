@@ -218,6 +218,39 @@ struct WallpaperSettingsView: View {
             }
 
             Section {
+                Toggle("Use per-display sources", isOn: $app.config.wallpaper.perDisplay)
+                if app.config.wallpaper.perDisplay {
+                    ForEach(NSScreen.screens, id: \.localizedName) { screen in
+                        DisclosureGroup {
+                            sourceRow(
+                                "Light",
+                                path: displaySource(screen.localizedName, \.light)
+                            )
+                            sourceRow(
+                                "Dark",
+                                path: displaySource(screen.localizedName, \.dark)
+                            )
+                            Picker(
+                                "Scaling",
+                                selection: displayScaling(screen.localizedName)
+                            ) {
+                                Text("Use global").tag(WallpaperScaling?.none)
+                                ForEach(WallpaperScaling.allCases) { scaling in
+                                    Text(scaling.title).tag(Optional(scaling))
+                                }
+                            }
+                        } label: {
+                            Label(screen.localizedName, systemImage: "display")
+                        }
+                    }
+                }
+            } header: {
+                Text("Displays")
+            } footer: {
+                Text("Unset values use the global sources above.")
+            }
+
+            Section {
                 TextField("One per line", text: excludePatterns, axis: .vertical)
                     .lineLimit(2...4)
                 Stepper(value: minPixels, in: 0...8000, step: 100) {
@@ -370,20 +403,30 @@ struct WallpaperSettingsView: View {
         _ title: String,
         keyPath: WritableKeyPath<WallpaperSettings, String>
     ) -> some View {
-        let path = app.config.wallpaper[keyPath: keyPath]
-        let summary = sourceSummary(for: path)
+        sourceRow(
+            title,
+            path: Binding(
+                get: { app.config.wallpaper[keyPath: keyPath] },
+                set: { app.config.wallpaper[keyPath: keyPath] = $0 }
+            )
+        )
+    }
+
+    private func sourceRow(_ title: String, path: Binding<String>) -> some View {
+        let value = path.wrappedValue
+        let summary = sourceSummary(for: value)
         return LabeledContent(title) {
             Menu {
                 Button("Choose Picture…") {
-                    choose(keyPath: keyPath, folders: false)
+                    choose(path: path, folders: false)
                 }
                 Button("Choose Folder…") {
-                    choose(keyPath: keyPath, folders: true)
+                    choose(path: path, folders: true)
                 }
-                if !path.isEmpty {
+                if !value.isEmpty {
                     Divider()
                     Button("Clear", role: .destructive) {
-                        app.config.wallpaper[keyPath: keyPath] = ""
+                        path.wrappedValue = ""
                         app.wallpaper.apply(settings: app.config.wallpaper)
                     }
                 }
@@ -392,7 +435,7 @@ struct WallpaperSettingsView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
-            .help(path.isEmpty ? "No source selected" : path)
+            .help(value.isEmpty ? "No source selected" : value)
         }
     }
 
@@ -443,10 +486,8 @@ struct WallpaperSettingsView: View {
         self.selectedCollection = nil
     }
 
-    private func choose(
-        keyPath: WritableKeyPath<WallpaperSettings, String>,
-        folders: Bool
-    ) {        let panel = NSOpenPanel()
+    private func choose(path: Binding<String>, folders: Bool) {
+        let panel = NSOpenPanel()
         panel.title = folders ? "Choose a folder" : "Choose a picture"
         panel.canChooseFiles = !folders
         panel.canChooseDirectories = folders
@@ -455,8 +496,49 @@ struct WallpaperSettingsView: View {
         panel.directoryURL = URL(fileURLWithPath: "/System/Library/Desktop Pictures")
 
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        app.config.wallpaper[keyPath: keyPath] = url.path
+        path.wrappedValue = url.path
         app.wallpaper.apply(settings: app.config.wallpaper)
+    }
+
+    private func displayEntry(_ name: String) -> DisplaySettings {
+        app.config.wallpaper.displays.first { $0.name == name }
+            ?? DisplaySettings(name: name)
+    }
+
+    private func updateDisplay(
+        _ name: String,
+        _ change: (inout DisplaySettings) -> Void
+    ) {
+        var entry = displayEntry(name)
+        change(&entry)
+        if let index = app.config.wallpaper.displays.firstIndex(
+            where: { $0.name == name }
+        ) {
+            app.config.wallpaper.displays[index] = entry
+        } else {
+            app.config.wallpaper.displays.append(entry)
+        }
+    }
+
+    private func displaySource(
+        _ name: String,
+        _ keyPath: WritableKeyPath<DisplaySettings, String>
+    ) -> Binding<String> {
+        Binding(
+            get: { displayEntry(name)[keyPath: keyPath] },
+            set: { value in
+                updateDisplay(name) { $0[keyPath: keyPath] = value }
+            }
+        )
+    }
+
+    private func displayScaling(_ name: String) -> Binding<WallpaperScaling?> {
+        Binding(
+            get: { displayEntry(name).scaling },
+            set: { value in
+                updateDisplay(name) { $0.scaling = value }
+            }
+        )
     }
 
     /// Accept a picture or folder dropped on a source row.

@@ -37,6 +37,13 @@ final class WallpaperService: ObservableObject {
     private var lightFiles: [String] = []
     private var darkFiles: [String] = []
     private var pixelSizeCache: [String: CGSize] = [:]
+
+    private struct ScreenPlan {
+        let screen: NSScreen
+        let lightFiles: [String]
+        let darkFiles: [String]
+        let scaling: WallpaperScaling
+    }
     /// Per-launch random seed for rotation; the same seed is used for the
     /// "next" preview so it matches what rotation will pick.
     private let rotationSeed = UInt64.random(in: UInt64.min...UInt64.max)
@@ -162,8 +169,15 @@ final class WallpaperService: ObservableObject {
     /// Pick the current image and apply it if it changed (or `force`).
     func applyNow(force: Bool) {
         guard settings.enabled else { return }
-        lightFiles = expand(settings.light)
-        darkFiles = expand(settings.dark)
+        let plans = screenPlans()
+        guard let mainScreen = NSScreen.main ?? plans.first?.screen,
+              let mainPlan = plans.first(where: {
+                  $0.screen.localizedName == mainScreen.localizedName
+              }) ?? plans.first
+        else { return }
+
+        lightFiles = mainPlan.lightFiles
+        darkFiles = mainPlan.darkFiles
         updateSourceWarning()
 
         let epochMinutes = UInt64(Date().timeIntervalSince1970 / 60)
@@ -247,6 +261,14 @@ final class WallpaperService: ObservableObject {
     }
 
     private func choose(at epochMinutes: UInt64) -> WallpaperChoicePayload? {
+        choose(at: epochMinutes, light: lightFiles, dark: darkFiles)
+    }
+
+    private func choose(
+        at epochMinutes: UInt64,
+        light: [String],
+        dark: [String]
+    ) -> WallpaperChoicePayload? {
         let now = Date()
         let components = Calendar.current.dateComponents([.hour, .minute], from: now)
         let nowMinutes = UInt32((components.hour ?? 0) * 60 + (components.minute ?? 0))
@@ -274,8 +296,8 @@ final class WallpaperService: ObservableObject {
         }
 
         let configJSON = encode(effective)
-        let lightJSON = encode(lightFiles)
-        let darkJSON = encode(darkFiles)
+        let lightJSON = encode(light)
+        let darkJSON = encode(dark)
 
         let raw = configJSON.withCString { configPointer in
             lightJSON.withCString { lightPointer in
@@ -317,7 +339,7 @@ final class WallpaperService: ObservableObject {
 
     private func reapplyCurrent() {
         guard settings.enabled, let lastImage else { return }
-        setWallpaper(lastImage)
+        scheduleWrite(lastImage)
     }
 
     private func expand(_ source: String) -> [String] {
@@ -524,29 +546,46 @@ final class WallpaperService: ObservableObject {
             deadline: .now() + .milliseconds(Metrics.wallpaperWriteDebounceMs)
         ) { [weak self] in
             guard let self, self.writeGeneration == generation else { return }
-            self.write(path)
+            self.writeAssignments(mainPath: path)
         }
     }
 
-    private func write(_ path: String) {
+    /// Write the main picture to the main screen and each other screen's own
+    /// choice when per-display sources are on.
+    private func writeAssignments(mainPath: String) {
         let started = Date()
-        let url = URL(fileURLWithPath: path).standardizedFileURL
-        let options: [NSWorkspace.DesktopImageOptionKey: Any] = [
-            .imageScaling: settings.imageScaling.imageScaling.rawValue,
-            .allowClipping: settings.imageScaling.allowsClipping,
-        ]
+        let plans = screenPlans()
+        let mainScreen = NSScreen.main ?? plans.first?.screen
+        let epochMinutes = UInt64(Date().timeIntervalSince1970 / 60)
         var failure: String?
         var wroteAny = false
-        for screen in NSScreen.screens {
-            // Space changes re-apply the current picture; skip screens that
-            // already show it instead of writing again.
-            if NSWorkspace.shared.desktopImageURL(for: screen)?.standardizedFileURL == url {
+
+        for plan in plans {
+            let path: String
+            if plan.screen.localizedName == mainScreen?.localizedName {
+                path = mainPath
+            } else if let choice = choose(
+                at: epochMinutes,
+                light: plan.lightFiles,
+                dark: plan.darkFiles
+            ) {
+                path = choice.path
+            } else {
                 continue
             }
+
+            let url = URL(fileURLWithPath: path).standardizedFileURL
+            if NSWorkspace.shared.desktopImageURL(for: plan.screen)?.standardizedFileURL == url {
+                continue
+            }
+            let options: [NSWorkspace.DesktopImageOptionKey: Any] = [
+                .imageScaling: plan.scaling.imageScaling.rawValue,
+                .allowClipping: plan.scaling.allowsClipping,
+            ]
             do {
                 try NSWorkspace.shared.setDesktopImageURL(
                     url,
-                    for: screen,
+                    for: plan.screen,
                     options: options
                 )
                 wroteAny = true
@@ -554,14 +593,34 @@ final class WallpaperService: ObservableObject {
                 failure = error.localizedDescription
             }
         }
+
         guard wroteAny || failure != nil else { return }
         let elapsed = Int(Date().timeIntervalSince(started) * 1000)
         Diagnostics.log(
-            "wallpaper.apply \(path) \(elapsed)ms\(failure.map { " error=\($0)" } ?? "")"
+            "wallpaper.apply \(mainPath) screens=\(plans.count) \(elapsed)ms\(failure.map { " error=\($0)" } ?? "")"
         )
         if let failure {
             lastError = failure
         }
+    }
+
+    private func screenPlans() -> [ScreenPlan] {
+        NSScreen.screens.map { screen in
+            let override = settings.perDisplay
+                ? settings.displays.first(where: { $0.name == screen.localizedName })
+                : nil
+            return ScreenPlan(
+                screen: screen,
+                lightFiles: expand(source(override?.light, fallback: settings.light)),
+                darkFiles: expand(source(override?.dark, fallback: settings.dark)),
+                scaling: override?.scaling ?? settings.imageScaling
+            )
+        }
+    }
+
+    private func source(_ value: String?, fallback: String) -> String {
+        guard let value, !value.isEmpty else { return fallback }
+        return value
     }
 
     private func encode<T: Encodable>(_ value: T) -> String {

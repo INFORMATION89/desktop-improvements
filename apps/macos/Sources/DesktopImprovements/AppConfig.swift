@@ -129,6 +129,18 @@ struct WallpaperSettings: Codable, Equatable {
     var pauseOnLowBattery = true
     var lowBatteryPercent: UInt32 = 20
     var collections: [WallpaperCollection] = []
+    var perDisplay = false
+    var displays: [DisplaySettings] = []
+}
+
+/// Mirrors `di_core::config::DisplayWallpaper`.
+struct DisplaySettings: Codable, Equatable, Identifiable {
+    var name: String
+    var light = ""
+    var dark = ""
+    var scaling: WallpaperScaling?
+
+    var id: String { name }
 }
 
 /// Mirrors `di_core::config::WallpaperCollection`.
