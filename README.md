@@ -1,146 +1,53 @@
 # Desktop Improvements
 
-One small desktop utility that combines three open-source tools and fixes two
-long-standing AutoRaise annoyances:
+One small desktop utility for macOS and Windows that combines three open-source tools and fixes two long-standing AutoRaise problems.
+
+**Status:** built from source. There is no packaged release yet.
+
+## What it does
 
 | Upstream | What it does | What this project keeps |
 | --- | --- | --- |
 | [Browserino](https://github.com/AlexStrNik/Browserino) | Tiny browser selector for macOS | URL → browser routing rules |
 | [Mojito](https://github.com/wr/mojito) | Type `:emoji:` shortcodes anywhere on macOS | Shortcode expansion engine |
-| [AutoRaise](https://github.com/sbmpost/AutoRaise) | Raises/focuses the window under the pointer | Focus-follows-mouse, rebuilt event-driven |
+| [AutoRaise](https://github.com/sbmpost/AutoRaise) | Raises and focuses the window under the pointer | Focus-follows-mouse, rebuilt to react to events |
 
-The shared logic is **Rust**; the interface is native on each platform:
-**SwiftUI** on macOS and **WinUI 3** on Windows.
+It fixes two AutoRaise problems:
 
-## The AutoRaise fixes
+- **Launch at login now works.** The app checks its login registration on every launch and every settings change. It compares the registered bundle path with the running bundle, replaces a stale entry, opens Login Items when approval is pending and shows failures in the UI. Windows does the same with `HKCU\...\Run`.
+- **Focus changes quickly.** A listen-only event tap feeds pointer movement into the Rust state machine instead of a 50 ms polling loop. It activates a window once, waits a 16 ms settle time and a cooldown, then sleeps until the next deadline. AX window lists are cached per process and matched by `CGWindowID` when possible. Details are in [docs/AUTORAISE-FIXES.md](docs/AUTORAISE-FIXES.md).
 
-**1. It does not start at login even when "launch at login" is on.**
-Registration is now reconciled as *desired state* on every launch and every
-settings change instead of being a one-shot checkbox: the registered bundle
-path is compared with the running bundle and a stale entry is replaced, a
-pending approval deep-links into Login Items, and failures surface in the UI.
-Windows does the equivalent with `HKCU\...\Run`.
+### Extra macOS features
 
-**2. Changing focus takes far too long.**
-The focus engine is event-driven rather than a 50 ms polling loop. A
-listen-only event tap feeds pointer movement into the Rust state machine, which
-activates a window once, applies a 16 ms settle time and a cooldown, and asks
-the shell to sleep until the next deadline. AX window lists are cached per
-process and matched by `CGWindowID` when possible. See
-[docs/AUTORAISE-FIXES.md](docs/AUTORAISE-FIXES.md).
+- **Window Keeper.** Keeps a maximized window maximized after small accidental drift (an intentional resize is respected), keeps the frontmost window inside the screen's visible frame, completes a cross-display drag on the display you dropped it on, and can arrange an app's windows in a grid. The geometry lives in Rust (`crates/di-core/src/window.rs`).
+- **Wallpaper manager.** A light and a dark source (picture or folder), switching by appearance or time of day, seeded-random folder rotation, and a preview with the last three pictures plus the next one. It applies to every screen and re-applies on Space changes.
 
-## Window Keeper (macOS, experimental)
-
-A subtle window manager that lives in the same menu bar app:
-
-- **Keeps maximized windows maximized** – a few points of accidental drift snap
-  back; an intentional resize or move is respected.
-- **Keeps the frontmost window on screen** – never under the Dock or past a
-  screen edge, using `NSScreen.visibleFrame`.
-- **Arranges the front app's windows** in a grid on the current screen.
-- **Optional cursor centering** on the focused window.
-
-It observes only the frontmost window (250 ms), skips full-screen windows,
-sheets and panels, and cannot coordinate with other window managers such as
-Loop or Raycast – avoid enabling it while those are doing automatic layout.
-The geometry decisions live in Rust (`crates/di-core/src/window.rs`) and are
-unit-tested; the Accessibility work stays in Swift.
-
-## Wallpaper (macOS)
-
-Set a light and a dark desktop picture (one image or a folder), switch between
-them by system appearance or time of day, and rotate folder images on an
-interval. It applies to every screen and re-applies when you change Space.
-Selection logic lives in Rust (`crates/di-core/src/wallpaper.rs`); the shell
-only expands folders and calls `NSWorkspace.setDesktopImageURL`.
-
-## Architecture
-
-```
-┌────────────────────────────────┐   ┌──────────────────────────────────┐
-│ macOS shell (SwiftUI)          │   │ Windows shell (WinUI 3 / C#)      │
-│ FocusService  EmojiService     │   │ FocusEngine   EmojiExpander      │
-│ LoginItemManager  BrowserSvc   │   │ LoginItem     BrowserRouter      │
-└───────────────┬────────────────┘   └────────────────┬─────────────────┘
-                │ C ABI (di-ffi)                      │ P/Invoke
-                └──────────────────┬──────────────────┘
-                                   ▼
-                    ┌──────────────────────────────┐
-                    │ di-core (Rust)               │
-                    │ focus · browser · emoji      │
-                    │ login · config · matcher     │
-                    └──────────────────────────────┘
-```
-
-The Rust core owns every decision that is easy to get wrong and easy to test
-(timing, routing, matching, login-item repair). The shells only do platform
-I/O: event taps, Accessibility, registry, `SMAppService`, SwiftUI/WinUI.
-
-## Layout
-
-```
-desktop-improvements/
-├── Cargo.toml                 Rust workspace
-├── crates/
-│   ├── di-core/               shared engine + tests
-│   └── di-ffi/                C ABI (staticlib + cdylib)
-├── apps/
-│   ├── macos/                 SwiftUI app (SwiftPM)
-│   │   ├── Sources/DICore/    C header + SwiftPM shim
-│   │   ├── Sources/DesktopImprovements/
-│   │   └── Smoke/             no-Xcode FFI smoke test
-│   └── windows/DesktopImprovements/  WinUI 3 app
-├── docs/AUTORAISE-FIXES.md
-├── scripts/
-└── THIRD_PARTY.md
-```
-
-## Build
-
-### Shared core
-
-```bash
-export PATH="$HOME/.cargo/bin:$PATH"
-cargo test --workspace
-cargo build --release -p di-ffi
-```
+## Try it
 
 ### macOS
 
-Requires Rust and Xcode **or** the Command Line Tools. With only the Command
-Line Tools, the build script selects the newest macOS 26.x SDK automatically:
-the newest SDK needs Xcode's SwiftUI macro plugin, while 26.x does not and still
-provides Liquid Glass for native SwiftUI controls.
+Needs Rust and either Xcode or the Command Line Tools. With only the Command Line Tools, the build script picks the newest macOS 26.x SDK, because the newest SDK needs Xcode's SwiftUI macro plugin and 26.x doesn't, while still providing Liquid Glass for native SwiftUI controls.
 
 ```bash
 ./scripts/build-macos.sh
 open "dist/Desktop Improvements.app"
 ```
 
-On first run grant **Accessibility** and **Input Monitoring** in System
-Settings, then enable focus from the menu bar item.
+On first run, grant **Accessibility** and **Input Monitoring** in System Settings, then turn on focus from the menu bar item.
 
-The build signs with a local self-signed development identity when one is
-available (kept in a dedicated keychain under
-`~/Library/Application Support/DesktopImprovements/`), so macOS permission
-grants survive rebuilds. Without it, the script falls back to ad-hoc signing
-and every rebuild resets the grants.
-
-Fast checks without building the UI:
-
-```bash
-./scripts/check-macos.sh   # Rust tests + Swift FFI smoke test
-```
+When a local self-signed development identity exists, the build script signs with it so permission grants survive rebuilds; otherwise it falls back to ad-hoc signing.
 
 ### Windows
 
-Requires Rust (MSVC), .NET 8 SDK and the Windows App SDK.
+Needs Rust (MSVC), the .NET 8 SDK and the Windows App SDK.
 
 ```powershell
 .\scripts\build-windows.ps1
 ```
 
-## Configuration
+## Use
+
+### Configuration
 
 One TOML file is shared by both apps:
 
@@ -176,28 +83,80 @@ launch_at_login = true
 enabled = false
 keep_on_screen = true
 preserve_maximized = true
-drift_tolerance = 8
-intentional_threshold = 24
+edge_margin = 8
 gap = 8
 
 [wallpaper]
 enabled = false
-light = ""
-dark = ""
+light = "/path/to/Light"
+dark = "/path/to/Dark"
 switch_by = "appearance"   # or "time"
-day_start_minutes = 420
-night_start_minutes = 1140
 rotate_minutes = 0
 ```
 
-## Permissions
+### Permissions
 
-- **Accessibility** – required to raise/focus windows and to expand shortcodes.
-- **Input Monitoring** – required for the listen-only event taps.
-- macOS may additionally ask for approval for the login item in System
-  Settings → General → Login Items.
+- **Accessibility:** needed to raise and focus windows and to expand shortcodes.
+- **Input Monitoring:** needed for the listen-only event taps.
+- macOS may also ask you to approve the login item in System Settings → General → Login Items.
+
+## Platforms
+
+macOS, with a SwiftUI interface, and Windows, with a WinUI 3 interface. Both share one Rust core.
+
+## Development
+
+The Rust core makes every decision that is easy to get wrong and easy to test: timing, routing, matching and login-item repair. The platform shells only do platform I/O, such as event taps, Accessibility, the registry, `SMAppService` and the SwiftUI or WinUI interface.
+
+```
+┌────────────────────────────────┐   ┌──────────────────────────────────┐
+│ macOS shell (SwiftUI)          │   │ Windows shell (WinUI 3 / C#)      │
+│ FocusService  EmojiService     │   │ FocusEngine   EmojiExpander      │
+│ LoginItemManager  BrowserSvc   │   │ LoginItem     BrowserRouter      │
+└───────────────┬────────────────┘   └────────────────┬─────────────────┘
+                │ C ABI (di-ffi)                      │ P/Invoke
+                └──────────────────┬──────────────────┘
+                                   ▼
+                    ┌──────────────────────────────┐
+                    │ di-core (Rust)               │
+                    │ focus · browser · emoji      │
+                    │ login · config · matcher     │
+                    └──────────────────────────────┘
+```
+
+```
+desktop-improvements/
+├── Cargo.toml                 Rust workspace
+├── crates/
+│   ├── di-core/               shared engine + tests
+│   └── di-ffi/                C ABI (staticlib + cdylib)
+├── apps/
+│   ├── macos/                 SwiftUI app (SwiftPM)
+│   │   ├── Sources/DICore/    C header + SwiftPM shim
+│   │   ├── Sources/DesktopImprovements/
+│   │   └── Smoke/             no-Xcode FFI smoke test
+│   └── windows/DesktopImprovements/  WinUI 3 app
+├── docs/                      design and audit notes
+├── scripts/
+└── THIRD_PARTY.md
+```
+
+Test and build the shared core:
+
+```bash
+export PATH="$HOME/.cargo/bin:$PATH"
+cargo test --workspace
+cargo build --release -p di-ffi
+```
+
+Fast macOS checks without building the UI (Rust tests and a Swift FFI smoke test):
+
+```bash
+./scripts/check-macos.sh
+```
+
+[AGENTS.md](AGENTS.md) has the rules for agents working in this repo.
 
 ## License
 
-GPL-3.0-only. This is an independent reimplementation inspired by the three
-upstream projects; see [THIRD_PARTY.md](THIRD_PARTY.md).
+GPL-3.0-only. This is an independent reimplementation inspired by the three upstream projects; see [THIRD_PARTY.md](THIRD_PARTY.md).
