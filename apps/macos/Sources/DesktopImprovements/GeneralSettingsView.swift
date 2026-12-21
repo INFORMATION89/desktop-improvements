@@ -3,6 +3,11 @@ import SwiftUI
 
 struct GeneralSettingsView: View {
     @EnvironmentObject private var app: AppState
+    @State private var confirmReset = false
+
+    private let repositoryURL = URL(
+        string: "https://github.com/INFORMATION89/desktop-improvements"
+    )
 
     private func statusText(_ text: String, ok: Bool) -> some View {
         Text(text)
@@ -90,6 +95,24 @@ struct GeneralSettingsView: View {
             Section("About") {
                 LabeledContent("Version", value: Core.version)
                 LabeledContent("Config", value: app.configPath)
+                if let repositoryURL {
+                    Link("Open the repository", destination: repositoryURL)
+                }
+                Button("Reset Settings…", role: .destructive) {
+                    confirmReset = true
+                }
+                .confirmationDialog(
+                    "Reset all settings to their defaults?",
+                    isPresented: $confirmReset,
+                    titleVisibility: .visible
+                ) {
+                    Button("Reset", role: .destructive) {
+                        app.resetSettings()
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("This replaces the config file, including saved wallpaper collections.")
+                }
                 if let error = app.configError {
                     Text(error)
                         .foregroundStyle(.red)

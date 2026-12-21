@@ -91,8 +91,7 @@ final class AppState: ObservableObject {
         return true
     }
 
-    func apply() {
-        // Live services see every change immediately …
+    func apply() {        // Live services see every change immediately …
         focus.apply(settings: config.focus)
         emoji.apply(settings: config.emoji)
         windowKeeper.apply(settings: config.window)
@@ -104,6 +103,12 @@ final class AppState: ObservableObject {
         }
         pendingPersist = work
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(300), execute: work)
+    }
+
+    func resetSettings() {
+        config = AppConfig()
+        apply()
+        persistNow()
     }
 
     private func persistNow() {

@@ -66,6 +66,7 @@ struct FocusSettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+                .disabled(app.config.focus.clickToFocus)
                 LabeledContent("Extra delay") {
                     HStack {
                         Slider(value: delay, in: 0...300)
@@ -74,6 +75,7 @@ struct FocusSettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+                .disabled(app.config.focus.clickToFocus)
                 LabeledContent("Cooldown") {
                     HStack {
                         Slider(value: cooldown, in: 0...1000)
@@ -83,10 +85,15 @@ struct FocusSettingsView: View {
                     }
                 }
                 Toggle("Require the pointer to stop", isOn: $app.config.focus.requireMouseStop)
+                    .disabled(app.config.focus.clickToFocus)
             } header: {
                 Text("Timing")
             } footer: {
-                Text("The engine is event-driven, so these are real delays, not a polling interval.")
+                Text(
+                    app.config.focus.clickToFocus
+                        ? "Timing applies to hover mode. Click-to-focus activates the window you click."
+                        : "The engine is event-driven, so these are real delays, not a polling interval."
+                )
             }
 
             Section {

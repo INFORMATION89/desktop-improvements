@@ -4,6 +4,21 @@ struct BrowserSettingsView: View {
     @EnvironmentObject private var app: AppState
     @State private var testURL = "https://github.com"
 
+    private var matchedTarget: BrowserTarget? {
+        guard let url = URL(string: testURL) else { return nil }
+        return Core.routeBrowser(
+            url: url.absoluteString,
+            rules: app.config.browser.rules,
+            defaultBrowser: app.config.browser.defaultBrowser
+        )
+    }
+
+    private func browserName(for target: BrowserTarget) -> String {
+        guard let bundleID = target.bundleId else { return target.browser }
+        return app.browser.browsers.first { $0.bundleID == bundleID }?.name
+            ?? target.browser
+    }
+
     var body: some View {
         Form {
             Section {
@@ -114,6 +129,21 @@ struct BrowserSettingsView: View {
                             app.browser.open(url: url, settings: app.config.browser)
                         }
                     }
+                }
+                if let target = matchedTarget {
+                    Label(
+                        "Opens in \(browserName(for: target))",
+                        systemImage: "arrow.up.forward.app"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                } else {
+                    Label(
+                        "Opens in the system default browser",
+                        systemImage: "safari"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 }
             }
         }

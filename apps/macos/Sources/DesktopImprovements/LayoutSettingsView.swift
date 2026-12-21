@@ -48,7 +48,13 @@ struct LayoutSettingsView: View {
             }
 
             Section {
-                presetPicker("Gap", keyPath: \.gap, presets: [0, 8, 16])
+                presetSlider(
+                    "Gap",
+                    keyPath: \.gap,
+                    presets: [0, 8, 16],
+                    labels: ["Tight", "Comfortable", "Roomy"],
+                    explanation: "Space between windows when they are arranged in a grid."
+                )
                 HStack {
                     Button("Arrange windows of the front app") {
                         app.windowKeeper.arrangeWindows()
@@ -103,22 +109,6 @@ struct LayoutSettingsView: View {
             Text(explanation)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-        }
-    }
-
-    private func presetPicker(
-        _ title: String,
-        keyPath: WritableKeyPath<WindowSettings, Double>,
-        presets: [Double]
-    ) -> some View {
-        LabeledContent(title) {
-            Picker(title, selection: sliderBinding(keyPath, presets: presets)) {
-                ForEach(Array(presets.enumerated()), id: \.element) { _, value in
-                    Text("\(Int(value)) pt").tag(Double(presets.firstIndex(of: value) ?? 0))
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
         }
     }
 
