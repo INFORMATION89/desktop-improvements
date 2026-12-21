@@ -59,6 +59,8 @@ char *di_wallpaper_choose(const char *config_json, uint32_t now_minutes,
                           const char *light_files_json,
                           const char *dark_files_json, uint64_t seed);
 char *di_wallpaper_filter(const char *files_json, const char *exclude_json);
+char *di_solar_times(double latitude, double longitude, uint32_t day_of_year,
+                     int32_t utc_offset_minutes);
 
 #ifdef __cplusplus
 }

@@ -1,9 +1,11 @@
 import AppKit
+import CoreLocation
 import SwiftUI
 import UniformTypeIdentifiers
 
 struct WallpaperSettingsView: View {
     @EnvironmentObject private var app: AppState
+    @StateObject private var location = LocationProvider()
     @State private var pairLightDark = false
     @State private var previewPath: String?
     @State private var collectionName = ""
@@ -79,6 +81,28 @@ struct WallpaperSettingsView: View {
             get: { Int(app.config.wallpaper.lowBatteryPercent) },
             set: { app.config.wallpaper.lowBatteryPercent = UInt32(max(0, $0)) }
         )
+    }
+
+    private var switchFooter: String {
+        switch app.config.wallpaper.switchBy {
+        case .appearance: return "Follows the system appearance."
+        case .time: return "Light and dark follow the times above."
+        case .solar: return "Uses sunrise and sunset for your location and today's date."
+        }
+    }
+
+    private var solarTimes: SolarTimes? {
+        let day = UInt32(Calendar.current.ordinality(of: .day, in: .year, for: Date()) ?? 1)
+        return Core.solarTimes(
+            latitude: app.config.wallpaper.latitude,
+            longitude: app.config.wallpaper.longitude,
+            dayOfYear: day,
+            utcOffsetMinutes: Int32(TimeZone.current.secondsFromGMT() / 60)
+        )
+    }
+
+    private func timeLabel(_ minutes: Int) -> String {
+        String(format: "%02d:%02d", minutes / 60, minutes % 60)
     }
 
     private var carouselItems: [WallpaperCarouselItem] {        var items = app.wallpaper.history.enumerated().map { index, path in
@@ -256,14 +280,36 @@ struct WallpaperSettingsView: View {
                             displayedComponents: .hourAndMinute
                         )
                     }
+                    if app.config.wallpaper.switchBy == .solar {
+                        if let coordinate = location.coordinate {
+                            LabeledContent(
+                                "Location",
+                                value: String(
+                                    format: "%.2f, %.2f",
+                                    coordinate.latitude,
+                                    coordinate.longitude
+                                )
+                            )
+                        } else {
+                            Button("Use My Location") {
+                                location.request()
+                            }
+                        }
+                        if let times = solarTimes {
+                            LabeledContent("Sunrise", value: timeLabel(times.sunrise))
+                            LabeledContent("Sunset", value: timeLabel(times.sunset))
+                        }
+                    }
                 } header: {
                     Text("Light and dark")
                 } footer: {
-                    Text(
-                        app.config.wallpaper.switchBy == .time
-                            ? "Light and dark follow the times above."
-                            : "Follows the system appearance."
-                    )
+                    Text(switchFooter)
+                }
+                .onChange(of: location.coordinate?.latitude) { _, _ in
+                    guard let coordinate = location.coordinate else { return }
+                    app.config.wallpaper.latitude = coordinate.latitude
+                    app.config.wallpaper.longitude = coordinate.longitude
+                    app.wallpaper.apply(settings: app.config.wallpaper)
                 }
             }
 

@@ -174,6 +174,8 @@ pub enum SwitchBy {
     Appearance,
     /// Use the configured day/night times.
     Time,
+    /// Use sunrise and sunset for the configured coordinates.
+    Solar,
 }
 
 /// macOS wallpaper settings. A source is either one picture or a folder.
@@ -188,6 +190,9 @@ pub struct WallpaperConfig {
     pub day_start_minutes: u32,
     /// Minutes after midnight when the dark wallpaper starts.
     pub night_start_minutes: u32,
+    /// Where solar switching happens.
+    pub latitude: f64,
+    pub longitude: f64,
     /// Rotate through the folder every N minutes (0 = never).
     pub rotate_minutes: u32,
     /// How the picture is fitted to the screen.
@@ -269,6 +274,8 @@ impl Default for WallpaperConfig {
             switch_by: SwitchBy::Appearance,
             day_start_minutes: 7 * 60,
             night_start_minutes: 19 * 60,
+            latitude: 0.0,
+            longitude: 0.0,
             rotate_minutes: 0,
             image_scaling: ImageScaling::Fill,
             exclude: Vec::new(),

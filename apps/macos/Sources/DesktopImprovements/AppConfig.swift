@@ -68,6 +68,7 @@ struct WindowSettings: Codable, Equatable {
 enum WallpaperSwitch: String, Codable, CaseIterable, Identifiable {
     case appearance
     case time
+    case solar
 
     var id: String { rawValue }
 
@@ -75,6 +76,7 @@ enum WallpaperSwitch: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .appearance: return "Appearance"
         case .time: return "Time of day"
+        case .solar: return "Sunrise and sunset"
         }
     }
 }
@@ -117,6 +119,8 @@ struct WallpaperSettings: Codable, Equatable {
     var switchBy: WallpaperSwitch = .appearance
     var dayStartMinutes: UInt32 = 7 * 60
     var nightStartMinutes: UInt32 = 19 * 60
+    var latitude = 0.0
+    var longitude = 0.0
     var rotateMinutes: UInt32 = 0
     var imageScaling: WallpaperScaling = .fill
     var exclude: [String] = []

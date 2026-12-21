@@ -253,7 +253,27 @@ final class WallpaperService: ObservableObject {
 
         let isDark = isDarkAppearance
 
-        let configJSON = encode(settings)
+        // Sunrise/sunset is resolved to concrete times before the core decides.
+        var effective = settings
+        if settings.switchBy == .solar {
+            let day = UInt32(
+                Calendar.current.ordinality(of: .day, in: .year, for: now) ?? 1
+            )
+            if let times = Core.solarTimes(
+                latitude: settings.latitude,
+                longitude: settings.longitude,
+                dayOfYear: day,
+                utcOffsetMinutes: Int32(TimeZone.current.secondsFromGMT() / 60)
+            ) {
+                effective.switchBy = .time
+                effective.dayStartMinutes = UInt32(times.sunrise)
+                effective.nightStartMinutes = UInt32(times.sunset)
+            } else {
+                effective.switchBy = .time
+            }
+        }
+
+        let configJSON = encode(effective)
         let lightJSON = encode(lightFiles)
         let darkJSON = encode(darkFiles)
 

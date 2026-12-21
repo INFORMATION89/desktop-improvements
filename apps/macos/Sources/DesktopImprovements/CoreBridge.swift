@@ -33,6 +33,11 @@ struct BrowserTarget: Decodable, Equatable {
     let profile: String?
 }
 
+struct SolarTimes: Decodable {
+    let sunrise: Int
+    let sunset: Int
+}
+
 enum Core {
     static let encoder: JSONEncoder = {
         let encoder = JSONEncoder()
@@ -115,6 +120,19 @@ enum Core {
         pathMatches: Bool
     ) -> LoginItemManager.Action {
         LoginItemManager.Action(code: di_login_plan(desired, status.code, pathMatches))
+    }
+
+    static func solarTimes(
+        latitude: Double,
+        longitude: Double,
+        dayOfYear: UInt32,
+        utcOffsetMinutes: Int32
+    ) -> SolarTimes? {
+        let raw = takeString(
+            di_solar_times(latitude, longitude, dayOfYear, utcOffsetMinutes)
+        )
+        guard raw != "null", let data = raw.data(using: .utf8) else { return nil }
+        return try? decoder.decode(SolarTimes.self, from: data)
     }
 
     private static func decodeConfig(_ text: String) -> AppConfig? {

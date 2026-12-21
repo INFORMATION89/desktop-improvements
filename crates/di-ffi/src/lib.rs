@@ -435,6 +435,22 @@ pub unsafe extern "C" fn di_wallpaper_filter(
     )
 }
 
+/// Returns `{"sunrise":…,"sunset":…}` in minutes after midnight, or `null`.
+#[no_mangle]
+pub extern "C" fn di_solar_times(
+    latitude: f64,
+    longitude: f64,
+    day_of_year: u32,
+    utc_offset_minutes: i32,
+) -> *mut c_char {
+    match di_core::wallpaper::solar_minutes(latitude, longitude, day_of_year, utc_offset_minutes) {
+        Some((sunrise, sunset)) => {
+            output(serde_json::json!({ "sunrise": sunrise, "sunset": sunset }).to_string())
+        }
+        None => output("null".to_string()),
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Login item planning
 // ---------------------------------------------------------------------------

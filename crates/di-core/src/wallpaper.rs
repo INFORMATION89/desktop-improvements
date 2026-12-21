@@ -59,6 +59,19 @@ pub fn active_slot(config: &WallpaperConfig, now_minutes: u32, is_dark: bool) ->
                 WallpaperSlot::Dark
             }
         }
+        // The shell replaces these with computed sunrise/sunset times; the
+        // stored times are the fallback.
+        SwitchBy::Solar => {
+            if is_daytime(
+                now_minutes,
+                config.day_start_minutes,
+                config.night_start_minutes,
+            ) {
+                WallpaperSlot::Light
+            } else {
+                WallpaperSlot::Dark
+            }
+        }
     }
 }
 
@@ -113,6 +126,44 @@ pub fn choose(
         index,
         next_rotation_minutes: config.rotate_minutes as u64,
     })
+}
+
+/// Sunrise and sunset in minutes after local midnight.
+///
+/// Standard solar-position approximation (NOAA style), accurate to a few
+/// minutes. Returns `None` at polar latitudes on days with no sunrise or
+/// sunset, and for `day_of_year` outside 1...366.
+pub fn solar_minutes(
+    latitude: f64,
+    longitude: f64,
+    day_of_year: u32,
+    utc_offset_minutes: i32,
+) -> Option<(u32, u32)> {
+    if !(1..=366).contains(&day_of_year) || !(-90.0..=90.0).contains(&latitude) {
+        return None;
+    }
+
+    let day = day_of_year as f64;
+    let declination = 23.44_f64.to_radians() * ((360.0 / 365.0) * (day - 81.0)).to_radians().sin();
+    let latitude = latitude.to_radians();
+
+    let cos_hour_angle = (-0.83_f64.to_radians().sin() - latitude.sin() * declination.sin())
+        / (latitude.cos() * declination.cos());
+    if !(-1.0..=1.0).contains(&cos_hour_angle) {
+        return None;
+    }
+    let hour_angle = cos_hour_angle.acos().to_degrees();
+
+    // Equation of time, in minutes.
+    let b = (360.0 / 364.0) * (day - 81.0) * std::f64::consts::PI / 180.0;
+    let equation_of_time = 9.87 * (2.0 * b).sin() - 7.53 * b.cos() - 1.5 * b.sin();
+    let solar_noon = 720.0 - 4.0 * longitude - equation_of_time + utc_offset_minutes as f64;
+
+    let wrap = |minutes: f64| -> u32 { (minutes.rem_euclid(1440.0).round() as u32) % 1440 };
+    Some((
+        wrap(solar_noon - 4.0 * hour_angle),
+        wrap(solar_noon + 4.0 * hour_angle),
+    ))
 }
 
 /// Drop files matching any exclude pattern (globs or substrings).
@@ -231,6 +282,30 @@ mod tests {
         let dark = files(&["night.png"]);
         let choice = choose(&config, 0, 0, false, &[], &dark, 0).expect("fallback");
         assert_eq!(choice.path, "night.png");
+    }
+
+    #[test]
+    fn solar_day_is_longer_in_summer() {
+        // Mexico City (UTC-6): ~13 h in June, ~11 h in December.
+        let (summer_rise, summer_set) = solar_minutes(19.43, -99.13, 172, -360).expect("summer");
+        assert!(summer_rise < summer_set);
+        assert!(summer_set - summer_rise > 12 * 60);
+
+        let (winter_rise, winter_set) = solar_minutes(19.43, -99.13, 355, -360).expect("winter");
+        assert!(winter_set - winter_rise < 12 * 60);
+    }
+
+    #[test]
+    fn solar_is_about_twelve_hours_at_the_equator() {
+        let (rise, set) = solar_minutes(0.0, 0.0, 80, 0).expect("equator");
+        let length = (set as i32 - rise as i32).unsigned_abs();
+        assert!((11 * 60..=13 * 60).contains(&length));
+    }
+
+    #[test]
+    fn solar_rejects_polar_day_and_bad_input() {
+        assert_eq!(solar_minutes(80.0, 0.0, 172, 0), None);
+        assert_eq!(solar_minutes(0.0, 0.0, 0, 0), None);
     }
 
     #[test]
