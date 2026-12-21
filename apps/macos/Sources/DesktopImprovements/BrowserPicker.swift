@@ -6,11 +6,12 @@ import SwiftUI
 struct BrowserPickerView: View {
     let url: URL
     let browsers: [InstalledBrowser]
-    let onPick: (InstalledBrowser) -> Void
+    let onPick: (InstalledBrowser, Bool) -> Void
     let onCancel: () -> Void
 
     @State private var highlighted = 0
     @State private var hovered: Int?
+    @State private var remember = false
     @State private var appeared = false
     @FocusState private var focused: Bool
 
@@ -42,6 +43,14 @@ struct BrowserPickerView: View {
                 }
             }
 
+            if url.host != nil {
+                Toggle("Remember for this site", isOn: $remember)
+                    .toggleStyle(.checkbox)
+                    .font(.caption)
+                    .padding(.horizontal, Metrics.spacingM)
+                    .padding(.bottom, Metrics.spacingS)
+            }
+
             Divider()
 
             HStack(spacing: Metrics.spacingXS) {
@@ -60,6 +69,12 @@ struct BrowserPickerView: View {
         }
         .frame(width: Metrics.pickerWidth, height: Metrics.pickerHeight)
         .background(VisualEffect(material: .popover))
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: Metrics.pickerCorner,
+                style: .continuous
+            )
+        )
         .opacity(appeared ? 1 : 0)
         .scaleEffect(appeared ? 1 : 0.98)
         .focusable()
@@ -75,13 +90,13 @@ struct BrowserPickerView: View {
             if let digit = Int(press.characters),
                digit >= 1,
                digit <= min(9, browsers.count) {
-                onPick(browsers[digit - 1])
+                onPick(browsers[digit - 1], remember)
                 return .handled
             }
             switch press.key {
             case .return:
                 if browsers.indices.contains(highlighted) {
-                    onPick(browsers[highlighted])
+                    onPick(browsers[highlighted], remember)
                 }
                 return .handled
             case .escape:
@@ -96,9 +111,17 @@ struct BrowserPickerView: View {
     private func row(index: Int, browser: InstalledBrowser) -> some View {
         let selected = index == highlighted
         return Button {
-            onPick(browser)
+            onPick(browser, remember)
         } label: {
             HStack(spacing: Metrics.spacingS) {
+                if let icon = icon(for: browser) {
+                    Image(nsImage: icon)
+                        .resizable()
+                        .frame(
+                            width: Metrics.pickerIconSize,
+                            height: Metrics.pickerIconSize
+                        )
+                }
                 Text(browser.name)
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
@@ -113,14 +136,6 @@ struct BrowserPickerView: View {
                             style: .continuous
                         )
                     )
-                if let icon = icon(for: browser) {
-                    Image(nsImage: icon)
-                        .resizable()
-                        .frame(
-                            width: Metrics.pickerIconSize,
-                            height: Metrics.pickerIconSize
-                        )
-                }
             }
             .padding(.horizontal, Metrics.spacingS)
             .padding(.vertical, Metrics.spacingS)
@@ -182,7 +197,7 @@ final class BrowserPickerWindowController {
     func show(
         url: URL,
         browsers: [InstalledBrowser],
-        onPick: @escaping (InstalledBrowser) -> Void
+        onPick: @escaping (InstalledBrowser, Bool) -> Void
     ) {
         close()
         guard !browsers.isEmpty else { return }
@@ -190,8 +205,8 @@ final class BrowserPickerWindowController {
         let view = BrowserPickerView(
             url: url,
             browsers: browsers,
-            onPick: { [weak self] browser in
-                onPick(browser)
+            onPick: { [weak self] browser, remember in
+                onPick(browser, remember)
                 self?.close()
             },
             onCancel: { [weak self] in
@@ -200,7 +215,7 @@ final class BrowserPickerWindowController {
         )
         let hosting = NSHostingController(rootView: view)
         let panel = NSPanel(contentViewController: hosting)
-        panel.styleMask = [.titled, .fullSizeContentView]
+        panel.styleMask = [.titled]
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
         panel.isOpaque = false

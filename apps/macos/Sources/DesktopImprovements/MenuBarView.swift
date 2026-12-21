@@ -107,7 +107,10 @@ struct MenuBarView: View {
         BrowserPickerWindowController.shared.show(
             url: url,
             browsers: app.browser.visibleBrowsers
-        ) { browser in
+        ) { browser, remember in
+            if remember, let host = url.host {
+                app.rememberBrowser(browser, for: host)
+            }
             app.browser.open(url: url, in: browser)
         }
     }

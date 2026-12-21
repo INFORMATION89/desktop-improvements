@@ -114,6 +114,20 @@ final class AppState: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(300), execute: work)
     }
 
+    func rememberBrowser(_ browser: InstalledBrowser, for host: String) {
+        let rule = BrowserRuleSettings(
+            pattern: host,
+            browser: browser.bundleID,
+            profile: nil
+        )
+        if let index = config.browser.rules.firstIndex(where: { $0.pattern == host }) {
+            config.browser.rules[index] = rule
+        } else {
+            config.browser.rules.append(rule)
+        }
+        apply()
+    }
+
     func resetSettings() {
         config = AppConfig()
         apply()

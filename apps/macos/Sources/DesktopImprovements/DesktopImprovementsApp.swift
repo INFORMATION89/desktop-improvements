@@ -14,6 +14,15 @@ struct DesktopImprovementsApp: App {
                 SettingsWindowController.shared.show(app: state)
             }
         }
+        if CommandLine.arguments.contains("--picker"),
+           let url = URL(string: "https://google.com") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                BrowserPickerWindowController.shared.show(
+                    url: url,
+                    browsers: state.browser.visibleBrowsers
+                ) { _, _ in }
+            }
+        }
     }
 
     var body: some Scene {

@@ -11,8 +11,10 @@ final class AppRouter {
     func handle(_ url: URL) {
         guard let app else { return }
         let settings = app.config.browser
+        // Hold Option to force the picker even when a browser or rule is set.
+        let forcePicker = NSEvent.modifierFlags.contains(.option)
 
-        if settings.enabled {
+        if settings.enabled && !forcePicker {
             let target = Core.routeBrowser(
                 url: url.absoluteString,
                 rules: settings.rules,
@@ -37,7 +39,10 @@ final class AppRouter {
         BrowserPickerWindowController.shared.show(
             url: url,
             browsers: browsers
-        ) { picked in
+        ) { picked, remember in
+            if remember, let host = url.host {
+                app.rememberBrowser(picked, for: host)
+            }
             app.browser.open(url: url, in: picked)
         }
     }
