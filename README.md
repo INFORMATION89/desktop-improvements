@@ -188,7 +188,6 @@ switch_by = "appearance"   # or "time"
 day_start_minutes = 420
 night_start_minutes = 1140
 rotate_minutes = 0
-shuffle = false
 ```
 
 ## Permissions

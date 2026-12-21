@@ -25,7 +25,7 @@ final class AppState: ObservableObject {
         focus.start()
         emoji.apply(settings: config.emoji)
         windowKeeper.apply(settings: config.window)
-        wallpaper.apply(settings: config.wallpaper)
+        wallpaper.apply(settings: config.wallpaper, force: false)
         // Self-heal the login item on every launch, even if the user never
         // opens settings.
         login.reconcile(desired: config.login.launchAtLogin)

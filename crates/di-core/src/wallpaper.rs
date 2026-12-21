@@ -70,7 +70,9 @@ pub fn active_slot(
 ///
 /// `light_files` / `dark_files` are the expanded contents of each source (a
 /// single picture or every image in a folder). When the active slot is empty,
-/// the other slot is used as a fallback.
+/// the other slot is used as a fallback. With rotation enabled, `seed` and the
+/// rotation tick pick a random image: the same tick always shows the same one,
+/// and each new tick (or launch) picks another.
 pub fn choose(
     config: &WallpaperConfig,
     now_minutes: u32,
@@ -78,6 +80,7 @@ pub fn choose(
     is_dark: bool,
     light_files: &[String],
     dark_files: &[String],
+    seed: u64,
 ) -> Option<WallpaperChoice> {
     if !config.enabled {
         return None;
@@ -98,10 +101,10 @@ pub fn choose(
     } else {
         0
     };
-    let index = if config.shuffle {
-        (tick.wrapping_mul(2_654_435_761) as usize) % files.len()
+    let index = if config.rotate_minutes > 0 {
+        random_index(tick, seed, files.len())
     } else {
-        (tick as usize) % files.len()
+        0
     };
 
     Some(WallpaperChoice {
@@ -110,6 +113,21 @@ pub fn choose(
         index,
         next_rotation_minutes: config.rotate_minutes as u64,
     })
+}
+
+/// SplitMix64-style mix: deterministic for one (tick, seed), spread across len.
+fn random_index(tick: u64, seed: u64, len: usize) -> usize {
+    if len <= 1 {
+        return 0;
+    }
+    let mut mixed = tick
+        .wrapping_add(seed)
+        .wrapping_mul(6_364_136_223_846_793_005)
+        .wrapping_add(1_442_695_040_888_963_407);
+    mixed ^= mixed >> 33;
+    mixed = mixed.wrapping_mul(0xff51_afd7_ed55_8ccd);
+    mixed ^= mixed >> 33;
+    (mixed as usize) % len
 }
 
 #[cfg(test)]
@@ -159,57 +177,56 @@ mod tests {
     }
 
     #[test]
-    fn rotation_cycles_through_the_folder() {
+    fn rotation_is_stable_within_a_tick_and_varies_between_ticks() {
         let config = WallpaperConfig {
             rotate_minutes: 30,
             ..config()
         };
-        let light = files(&["a.png", "b.png", "c.png"]);
-        let dark = files(&["d.png"]);
+        let light = files(&["a.png", "b.png", "c.png", "d.png", "e.png"]);
 
-        let first = choose(&config, 0, 0, false, &light, &dark).expect("first");
-        let second = choose(&config, 0, 30, false, &light, &dark).expect("second");
-        let third = choose(&config, 0, 60, false, &light, &dark).expect("third");
-        let fourth = choose(&config, 0, 90, false, &light, &dark).expect("fourth");
+        let first = choose(&config, 0, 30, false, &light, &[], 7).expect("first");
+        let same = choose(&config, 0, 30, false, &light, &[], 7).expect("same");
+        assert_eq!(first.path, same.path);
+        assert_eq!(first.next_rotation_minutes, 30);
 
-        assert_eq!(first.path, "a.png");
-        assert_eq!(second.path, "b.png");
-        assert_eq!(third.path, "c.png");
-        assert_eq!(fourth.path, "a.png");
-        assert_eq!(second.next_rotation_minutes, 30);
+        let mut seen = std::collections::HashSet::new();
+        for tick in 0..20 {
+            let choice = choose(&config, 0, tick * 30, false, &light, &[], 7).expect("choice");
+            seen.insert(choice.path);
+        }
+        assert!(seen.len() > 1, "rotation should vary between ticks");
     }
 
     #[test]
-    fn shuffle_is_deterministic_and_spread_out() {
+    fn rotation_varies_with_the_seed() {
         let config = WallpaperConfig {
-            rotate_minutes: 10,
-            shuffle: true,
+            rotate_minutes: 30,
             ..config()
         };
-        let light = files(&["a.png", "b.png", "c.png", "d.png"]);
-        let a = choose(&config, 0, 10, false, &light, &[]).expect("a");
-        let b = choose(&config, 0, 10, false, &light, &[]).expect("b");
-        assert_eq!(a.path, b.path);
-        // Consecutive ticks pick different images.
-        let next = choose(&config, 0, 20, false, &light, &[]).expect("next");
-        assert_ne!(a.path, next.path);
+        let light = files(&["a.png", "b.png", "c.png", "d.png", "e.png"]);
+        let mut seen = std::collections::HashSet::new();
+        for seed in 0..20 {
+            let choice = choose(&config, 0, 0, false, &light, &[], seed).expect("choice");
+            seen.insert(choice.path);
+        }
+        assert!(seen.len() > 1, "rotation should vary with the seed");
     }
 
     #[test]
     fn empty_slot_falls_back_to_the_other() {
         let config = config();
         let dark = files(&["night.png"]);
-        let choice = choose(&config, 0, 0, false, &[], &dark).expect("fallback");
+        let choice = choose(&config, 0, 0, false, &[], &dark, 0).expect("fallback");
         assert_eq!(choice.path, "night.png");
     }
 
     #[test]
     fn disabled_or_empty_is_none() {
         let mut config = config();
-        assert_eq!(choose(&config, 0, 0, false, &[], &[]), None);
+        assert_eq!(choose(&config, 0, 0, false, &[], &[], 0), None);
         config.enabled = false;
         assert_eq!(
-            choose(&config, 0, 0, false, &files(&["a.png"]), &[]),
+            choose(&config, 0, 0, false, &files(&["a.png"]), &[], 0),
             None
         );
     }

@@ -23,6 +23,8 @@ title bar is transparent and the toolbar floats as a capsule.
 | Static wallpaper path styled like a control | Native pull-down `Menu` (HIG: no control-like material behind static text) |
 | Full-resolution wallpapers decoded for thumbnails | ImageIO downsampling with an `NSCache` |
 | Carousel identity changed when a label changed | Identity is the image path |
+| 30 s timer reverted a hand-picked wallpaper | Automatic choices are keyed by slot + rotation tick; a manual pick holds until that key changes |
+| Launch forced the automatic choice | The current desktop image and the automatic key are persisted, so a restart only changes the wallpaper when appearance or rotation advanced |
 | Full-window glass hurt contrast | Opaque content; vibrancy only where the system uses it |
 | Title bar had its own background | `titlebarAppearsTransparent` |
 | Stepped sliders drew a tick per millisecond | Continuous sliders, values rounded in code |

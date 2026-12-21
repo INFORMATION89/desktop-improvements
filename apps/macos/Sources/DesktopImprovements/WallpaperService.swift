@@ -31,14 +31,27 @@ final class WallpaperService: ObservableObject {
     private var spaceObserver: NSObjectProtocol?
     private var lightFiles: [String] = []
     private var darkFiles: [String] = []
+    /// Per-launch random seed for rotation; the same seed is used for the
+    /// "next" preview so it matches what rotation will pick.
+    private let rotationSeed = UInt64.random(in: UInt64.min...UInt64.max)
+    /// Slot + rotation tick of the last automatic choice. Manual picks are not
+    /// overridden until this key actually changes.
+    private var lastAutomaticKey: String?
 
     private static let historyKey = "wallpaper.history"
+    private static let automaticKeyDefaultsKey = "wallpaper.automaticKey"
     private static let imageExtensions: Set<String> = [
         "png", "jpg", "jpeg", "heic", "heif", "tif", "tiff", "gif", "bmp",
     ]
 
     init() {
         history = UserDefaults.standard.stringArray(forKey: Self.historyKey) ?? []
+        lastAutomaticKey = UserDefaults.standard.string(
+            forKey: Self.automaticKeyDefaultsKey
+        )
+        lastImage = NSScreen.screens.first.flatMap {
+            NSWorkspace.shared.desktopImageURL(for: $0)?.path
+        }
         themeObserver = DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("AppleInterfaceThemeChangedNotification"),
             object: nil,
@@ -67,14 +80,14 @@ final class WallpaperService: ObservableObject {
         }
     }
 
-    func apply(settings: WallpaperSettings) {
+    func apply(settings: WallpaperSettings, force: Bool = true) {
         self.settings = settings
         if settings.enabled {
             start()
             // AppState may still be initializing here; wait until the app
             // exists before touching appearances or the desktop.
             DispatchQueue.main.async { [weak self] in
-                self?.applyNow(force: true)
+                self?.applyNow(force: force)
             }
         } else {
             stop()
@@ -109,6 +122,20 @@ final class WallpaperService: ObservableObject {
 
         let epochMinutes = UInt64(Date().timeIntervalSince1970 / 60)
         guard let choice = choose(at: epochMinutes) else { return }
+
+        let tick = settings.rotateMinutes > 0
+            ? epochMinutes / UInt64(settings.rotateMinutes)
+            : 0
+        let automaticKey = "\(choice.slot)-\(tick)"
+
+        // Nothing due: keep whatever the person chose by hand.
+        if !force && automaticKey == lastAutomaticKey {
+            canChooseAnother = filesForCurrentSlot().count > 1
+            updateNext(at: epochMinutes)
+            return
+        }
+        lastAutomaticKey = automaticKey
+        UserDefaults.standard.set(automaticKey, forKey: Self.automaticKeyDefaultsKey)
 
         if force || choice.path != lastImage {
             lastSlot = choice.slot
@@ -178,7 +205,8 @@ final class WallpaperService: ObservableObject {
                             epochMinutes,
                             isDark,
                             lightPointer,
-                            darkPointer
+                            darkPointer,
+                            rotationSeed
                         )
                     )
                 }
@@ -254,6 +282,7 @@ final class WallpaperService: ObservableObject {
         }
         lastImage = path
         lastApplied = Date()
+        Diagnostics.log("wallpaper.apply \(path)")
         history.removeAll { $0 == path }
         history.insert(path, at: 0)
         if history.count > 3 {

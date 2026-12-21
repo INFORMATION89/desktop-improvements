@@ -337,6 +337,7 @@ pub extern "C" fn di_wallpaper_choose(
     is_dark: bool,
     light_files_json: *const c_char,
     dark_files_json: *const c_char,
+    seed: u64,
 ) -> *mut c_char {
     let config = input(config_json)
         .and_then(|text| serde_json::from_str::<WallpaperConfig>(&text).ok())
@@ -355,6 +356,7 @@ pub extern "C" fn di_wallpaper_choose(
         is_dark,
         &light_files,
         &dark_files,
+        seed,
     ) {
         Some(choice) => output(serde_json::to_string(&choice).unwrap_or_else(|_| "null".into())),
         None => output("null".to_string()),

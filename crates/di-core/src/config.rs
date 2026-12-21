@@ -203,8 +203,6 @@ pub struct WallpaperConfig {
     pub night_start_minutes: u32,
     /// Rotate through the folder every N minutes (0 = never).
     pub rotate_minutes: u32,
-    /// Pick folder images in a spread-out instead of sequential order.
-    pub shuffle: bool,
 }
 
 impl Default for WallpaperConfig {
@@ -217,7 +215,6 @@ impl Default for WallpaperConfig {
             day_start_minutes: 7 * 60,
             night_start_minutes: 19 * 60,
             rotate_minutes: 0,
-            shuffle: false,
         }
     }
 }

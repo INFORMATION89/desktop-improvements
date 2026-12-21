@@ -87,5 +87,4 @@ struct WallpaperSettings: Codable, Equatable {
     var dayStartMinutes: UInt32 = 7 * 60
     var nightStartMinutes: UInt32 = 19 * 60
     var rotateMinutes: UInt32 = 0
-    var shuffle = false
 }

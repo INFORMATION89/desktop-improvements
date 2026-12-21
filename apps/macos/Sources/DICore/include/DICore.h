@@ -58,7 +58,7 @@ char *di_window_arrange(const char *frames_json, const char *bounds_json,
 char *di_wallpaper_choose(const char *config_json, uint32_t now_minutes,
                           uint64_t epoch_minutes, bool is_dark,
                           const char *light_files_json,
-                          const char *dark_files_json);
+                          const char *dark_files_json, uint64_t seed);
 
 #ifdef __cplusplus
 }

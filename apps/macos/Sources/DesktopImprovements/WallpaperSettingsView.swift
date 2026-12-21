@@ -149,15 +149,11 @@ struct WallpaperSettingsView: View {
                         Stepper(value: rotateMinutes, in: 5...1440, step: 5) {
                             Text("Every \(app.config.wallpaper.rotateMinutes) minutes")
                         }
-                        Toggle(
-                            "Spread out instead of in order",
-                            isOn: $app.config.wallpaper.shuffle
-                        )
                     }
                 } header: {
                     Text("Rotation")
                 } footer: {
-                    Text("Cycles through the active folder. Order is alphabetical unless spread out.")
+                    Text("Cycles through the active folder in a random order.")
                 }
             }
 
