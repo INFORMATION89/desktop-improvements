@@ -411,8 +411,14 @@ final class FocusService: ObservableObject {
 
             let layer = info[kCGWindowLayer as String] as? Int ?? 0
             if layer > 0 {
-                // A menu, popover, HUD or the Dock sits above normal windows.
-                // Focusing the window behind it would dismiss it.
+                // The cursor and the Dock's full-screen hit region are always
+                // above normal windows; they are not popups.
+                let owner = info[kCGWindowOwnerName as String] as? String ?? ""
+                if owner == "Window Server" || owner == "Dock" {
+                    continue
+                }
+                // A menu, popover or HUD sits above normal windows. Focusing
+                // the window behind it would dismiss it.
                 return nil
             }
             if layer < 0 {
