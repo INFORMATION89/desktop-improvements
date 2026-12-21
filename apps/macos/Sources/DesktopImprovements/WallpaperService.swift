@@ -34,6 +34,7 @@ final class WallpaperService: ObservableObject {
     /// Per-launch random seed for rotation; the same seed is used for the
     /// "next" preview so it matches what rotation will pick.
     private let rotationSeed = UInt64.random(in: UInt64.min...UInt64.max)
+    private var writeGeneration = 0
     /// Slot + rotation tick of the last automatic choice. Manual picks are not
     /// overridden until this key actually changes.
     private var lastAutomaticKey: String?
@@ -270,11 +271,39 @@ final class WallpaperService: ObservableObject {
             return
         }
         lastError = nil
+        // Update the UI immediately; the (slow) system write is coalesced.
+        lastImage = path
+        lastApplied = Date()
+        history.removeAll { $0 == path }
+        history.insert(path, at: 0)
+        if history.count > 3 {
+            history.removeLast(history.count - 3)
+        }
+        UserDefaults.standard.set(history, forKey: Self.historyKey)
+        scheduleWrite(path)
+    }
+
+    /// Rapid clicks used to queue one expensive desktop write each. Only the
+    /// last request within the debounce window is written.
+    private func scheduleWrite(_ path: String) {
+        writeGeneration += 1
+        let generation = writeGeneration
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + .milliseconds(Metrics.wallpaperWriteDebounceMs)
+        ) { [weak self] in
+            guard let self, self.writeGeneration == generation else { return }
+            self.write(path)
+        }
+    }
+
+    private func write(_ path: String) {
+        let started = Date()
         let url = URL(fileURLWithPath: path)
         let options: [NSWorkspace.DesktopImageOptionKey: Any] = [
             .imageScaling: NSImageScaling.scaleProportionallyUpOrDown.rawValue,
             .allowClipping: true,
         ]
+        var failure: String?
         for screen in NSScreen.screens {
             do {
                 try NSWorkspace.shared.setDesktopImageURL(
@@ -283,18 +312,16 @@ final class WallpaperService: ObservableObject {
                     options: options
                 )
             } catch {
-                lastError = error.localizedDescription
+                failure = error.localizedDescription
             }
         }
-        lastImage = path
-        lastApplied = Date()
-        Diagnostics.log("wallpaper.apply \(path)")
-        history.removeAll { $0 == path }
-        history.insert(path, at: 0)
-        if history.count > 3 {
-            history.removeLast(history.count - 3)
+        let elapsed = Int(Date().timeIntervalSince(started) * 1000)
+        Diagnostics.log(
+            "wallpaper.apply \(path) \(elapsed)ms\(failure.map { " error=\($0)" } ?? "")"
+        )
+        if let failure {
+            lastError = failure
         }
-        UserDefaults.standard.set(history, forKey: Self.historyKey)
     }
 
     private func encode<T: Encodable>(_ value: T) -> String {

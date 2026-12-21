@@ -5,6 +5,7 @@ import SwiftUI
 /// Large preview of the picture currently applied.
 struct WallpaperPreview: View {
     let path: String?
+    @State private var image: NSImage?
 
     var body: some View {
         ZStack {
@@ -14,10 +15,7 @@ struct WallpaperPreview: View {
             )
             .fill(.quaternary)
 
-            if let path, let image = WallpaperImage.thumbnail(
-                at: path,
-                maxPixelSize: Metrics.wallpaperPreviewPixelSize
-            ) {
+            if let image {
                 Image(nsImage: image)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
@@ -36,6 +34,21 @@ struct WallpaperPreview: View {
             )
         )
         .accessibilityLabel("Wallpaper preview")
+        .task(id: path) {
+            guard let path else {
+                image = nil
+                return
+            }
+            // Decode off the main thread; rapid clicks replace this task.
+            let loaded = await Task.detached(priority: .userInitiated) {
+                WallpaperImage.thumbnail(
+                    at: path,
+                    maxPixelSize: Metrics.wallpaperPreviewPixelSize
+                )
+            }.value
+            guard !Task.isCancelled else { return }
+            image = loaded
+        }
     }
 }
 

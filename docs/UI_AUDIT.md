@@ -24,6 +24,9 @@ title bar is transparent and the toolbar floats as a capsule.
 | Full-resolution wallpapers decoded for thumbnails | ImageIO downsampling with an `NSCache` |
 | Carousel identity changed when a label changed | Identity is the image path |
 | 30 s timer reverted a hand-picked wallpaper | Automatic choices are keyed by slot + rotation tick; a manual pick holds until that key changes |
+| Rotation was deterministic (same order every cycle) | Seeded random image per rotation tick, stable within a tick and different across ticks/launches |
+| Every random click synchronously wrote the desktop before updating the UI | UI updates immediately; system writes are coalesced to the last request and their elapsed time is logged |
+| 6K preview decoded on the main thread | Async ImageIO downsample, cancelled when the path changes |
 | Launch forced the automatic choice | The current desktop image and the automatic key are persisted, so a restart only changes the wallpaper when appearance or rotation advanced |
 | Full-window glass hurt contrast | Opaque content; vibrancy only where the system uses it |
 | Title bar had its own background | `titlebarAppearsTransparent` |
