@@ -21,15 +21,19 @@ struct LayoutSettingsView: View {
             }
 
             Section {
-                presetPicker(
+                presetSlider(
                     "Snap-back threshold",
                     keyPath: \.driftTolerance,
-                    presets: [4, 8, 16]
+                    presets: [4, 8, 16],
+                    labels: ["Strict", "Balanced", "Relaxed"],
+                    explanation: "How far a maximized window may drift before it is pulled back. Strict corrects tiny drift; Relaxed allows more."
                 )
-                presetPicker(
+                presetSlider(
                     "Intentional resize",
                     keyPath: \.intentionalThreshold,
-                    presets: [16, 24, 48]
+                    presets: [16, 24, 48],
+                    labels: ["Eager", "Balanced", "Patient"],
+                    explanation: "Changes larger than this are treated as intentional and kept. Eager respects your resize sooner; Patient keeps windows maximized more stubbornly."
                 )
                 LabeledContent("Edge margin") {
                     Stepper(value: margin, in: 0...64) {
@@ -40,7 +44,7 @@ struct LayoutSettingsView: View {
             } header: {
                 Text("Tolerance")
             } footer: {
-                Text("A maximized window snaps back when it drifts less than the snap-back threshold. A larger change counts as intentional. The Edge margin follows the system \"Tiled windows have margins\" setting.")
+                Text("The Edge margin follows the system \"Tiled windows have margins\" setting.")
             }
 
             Section {
@@ -75,15 +79,42 @@ struct LayoutSettingsView: View {
         )
     }
 
+    private func presetSlider(
+        _ title: String,
+        keyPath: WritableKeyPath<WindowSettings, Double>,
+        presets: [Double],
+        labels: [String],
+        explanation: String
+    ) -> some View {
+        let index = nearestIndex(app.config.window[keyPath: keyPath], presets: presets)
+        return VStack(alignment: .leading, spacing: Metrics.spacingXS) {
+            HStack {
+                Text(title)
+                Spacer()
+                Text("\(labels[index]) · \(Int(presets[index])) pt")
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+            Slider(
+                value: sliderBinding(keyPath, presets: presets),
+                in: 0...Double(presets.count - 1),
+                step: 1
+            )
+            Text(explanation)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
     private func presetPicker(
         _ title: String,
         keyPath: WritableKeyPath<WindowSettings, Double>,
         presets: [Double]
     ) -> some View {
         LabeledContent(title) {
-            Picker(title, selection: presetBinding(keyPath, presets: presets)) {
-                ForEach(presets, id: \.self) { value in
-                    Text("\(Int(value)) pt").tag(value)
+            Picker(title, selection: sliderBinding(keyPath, presets: presets)) {
+                ForEach(Array(presets.enumerated()), id: \.element) { _, value in
+                    Text("\(Int(value)) pt").tag(Double(presets.firstIndex(of: value) ?? 0))
                 }
             }
             .pickerStyle(.segmented)
@@ -91,19 +122,32 @@ struct LayoutSettingsView: View {
         }
     }
 
-    /// Map a stored value onto the nearest of three presets.
-    private func presetBinding(
+    private func sliderBinding(
         _ keyPath: WritableKeyPath<WindowSettings, Double>,
         presets: [Double]
     ) -> Binding<Double> {
         Binding(
             get: {
-                let current = app.config.window[keyPath: keyPath]
-                return presets.min {
-                    abs($0 - current) < abs($1 - current)
-                } ?? presets[0]
+                Double(
+                    nearestIndex(
+                        app.config.window[keyPath: keyPath],
+                        presets: presets
+                    )
+                )
             },
-            set: { app.config.window[keyPath: keyPath] = $0 }
+            set: { newIndex in
+                let index = min(
+                    max(0, Int(newIndex.rounded())),
+                    presets.count - 1
+                )
+                app.config.window[keyPath: keyPath] = presets[index]
+            }
         )
+    }
+
+    private func nearestIndex(_ value: Double, presets: [Double]) -> Int {
+        presets.enumerated()
+            .min { abs($0.element - value) < abs($1.element - value) }?
+            .offset ?? 0
     }
 }
