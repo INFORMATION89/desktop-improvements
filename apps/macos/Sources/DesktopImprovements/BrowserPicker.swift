@@ -175,10 +175,15 @@ private struct VisualEffect: NSViewRepresentable {
 }
 
 @MainActor
-final class BrowserPickerWindowController {
+final class BrowserPickerWindowController: NSObject, NSWindowDelegate {
     static let shared = BrowserPickerWindowController()
 
     private var window: NSPanel?
+    private var monitorResign = false
+
+    private override init() {
+        super.init()
+    }
 
     func show(
         url: URL,
@@ -216,6 +221,7 @@ final class BrowserPickerWindowController {
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.isReleasedWhenClosed = false
+        panel.delegate = self
         panel.standardWindowButton(.closeButton)?.isHidden = true
         panel.standardWindowButton(.miniaturizeButton)?.isHidden = true
         panel.standardWindowButton(.zoomButton)?.isHidden = true
@@ -225,9 +231,15 @@ final class BrowserPickerWindowController {
         panel.alphaValue = 0
 
         window = panel
+        SettingsWindowController.shared.suspendForPicker()
         // A non-activating panel must not pull the Settings window forward.
         panel.orderFrontRegardless()
         panel.makeKey()
+        // Ignore the resign that happens while the panel is being ordered in.
+        monitorResign = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            self?.monitorResign = true
+        }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.12
             panel.animator().alphaValue = 1
@@ -235,8 +247,16 @@ final class BrowserPickerWindowController {
     }
 
     func close() {
-        window?.orderOut(nil)
+        monitorResign = false
+        let panel = window
         window = nil
+        panel?.orderOut(nil)
+        SettingsWindowController.shared.resumeAfterPicker()
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        guard window != nil, monitorResign else { return }
+        close()
     }
 
     /// Put the panel next to the pointer, kept inside the screen.

@@ -76,13 +76,15 @@ struct BrowserSettingsView: View {
                                 target: browser,
                                 dragged: $draggedBrowser,
                                 move: { from, to in
-                                    withAnimation(.snappy) {
-                                        app.browser.move(from: from, to: to)
-                                    }
+                                    app.browser.move(from: from, to: to)
                                 }
                             )
                         )
                 }
+                .animation(
+                    .spring(response: 0.3, dampingFraction: 0.86),
+                    value: app.browser.browsers
+                )
 
                 HStack {
                     Button("Reload browsers") {
