@@ -236,6 +236,9 @@ pub fn arrange(frames: &[Rect], bounds: Rect, gap: f64) -> Vec<Rect> {
 
 #[cfg(test)]
 mod tests {
+    // Test setup mutates one field at a time on purpose.
+    #![allow(clippy::field_reassign_with_default)]
+
     use super::*;
 
     fn visible() -> Rect {

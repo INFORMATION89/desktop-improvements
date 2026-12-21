@@ -31,7 +31,6 @@ void di_focus_set_focused(DiFocus *state, const char *hit_json);
 void di_focus_set_suppressed(DiFocus *state, bool suppressed);
 void di_focus_set_config(DiFocus *state, const char *config_json);
 int64_t di_focus_next_deadline(DiFocus *state, uint64_t now_ms);
-char *di_focus_stats(DiFocus *state);
 
 /* Emoji shortcodes ------------------------------------------------------ */
 char *di_emoji_expand(const char *text, bool symbols, bool gifs);
@@ -42,9 +41,9 @@ char *di_browser_route(const char *url, const char *rules_json,
 
 /* Login item planning --------------------------------------------------- */
 uint32_t di_login_plan(bool desired, uint32_t status, bool path_matches);
-char *di_login_settings_url(void);
 
-/* Window keeper (macOS) -------------------------------------------------- */typedef struct DiWindowKeeper DiWindowKeeper;
+/* Window keeper (macOS) -------------------------------------------------- */
+typedef struct DiWindowKeeper DiWindowKeeper;
 
 DiWindowKeeper *di_window_keeper_new(const char *config_json);
 void di_window_keeper_free(DiWindowKeeper *state);

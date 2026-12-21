@@ -14,9 +14,6 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const MACOS_SETTINGS_URL: &str =
-    "x-apple.systempreferences:com.apple.LoginItems-Settings.extension";
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LoginStatus {
@@ -104,10 +101,7 @@ mod tests {
 
     #[test]
     fn healthy_state_is_a_no_op() {
-        assert_eq!(
-            plan(true, LoginStatus::Enabled, true),
-            LoginAction::None
-        );
+        assert_eq!(plan(true, LoginStatus::Enabled, true), LoginAction::None);
     }
 
     #[test]
@@ -120,8 +114,14 @@ mod tests {
 
     #[test]
     fn missing_registration_is_recreated() {
-        assert_eq!(plan(true, LoginStatus::NotFound, false), LoginAction::Register);
-        assert_eq!(plan(true, LoginStatus::Disabled, false), LoginAction::Register);
+        assert_eq!(
+            plan(true, LoginStatus::NotFound, false),
+            LoginAction::Register
+        );
+        assert_eq!(
+            plan(true, LoginStatus::Disabled, false),
+            LoginAction::Register
+        );
     }
 
     #[test]
@@ -134,15 +134,27 @@ mod tests {
 
     #[test]
     fn turning_off_unregisters() {
-        assert_eq!(plan(false, LoginStatus::Enabled, true), LoginAction::Unregister);
-        assert_eq!(plan(false, LoginStatus::RequiresApproval, true), LoginAction::Unregister);
+        assert_eq!(
+            plan(false, LoginStatus::Enabled, true),
+            LoginAction::Unregister
+        );
+        assert_eq!(
+            plan(false, LoginStatus::RequiresApproval, true),
+            LoginAction::Unregister
+        );
         assert_eq!(plan(false, LoginStatus::NotFound, false), LoginAction::None);
     }
 
     #[test]
     fn unsupported_platform_does_nothing() {
-        assert_eq!(plan(true, LoginStatus::Unsupported, false), LoginAction::None);
-        assert_eq!(plan(false, LoginStatus::Unsupported, false), LoginAction::None);
+        assert_eq!(
+            plan(true, LoginStatus::Unsupported, false),
+            LoginAction::None
+        );
+        assert_eq!(
+            plan(false, LoginStatus::Unsupported, false),
+            LoginAction::None
+        );
     }
 
     #[test]

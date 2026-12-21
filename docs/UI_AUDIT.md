@@ -53,6 +53,20 @@ title bar is transparent and the toolbar floats as a capsule.
 The pane switcher now lives in the window toolbar, as HIG prefers, and the
 window keeps its own retained `NSWindow` so System Settings cannot dismiss it.
 
+## Code hygiene
+
+- `cargo fmt --check` and `cargo clippy --workspace --all-targets -- -D warnings`
+  are clean.
+- C-ABI functions that dereference raw pointers are `unsafe` with a documented
+  safety contract; pointer-free entry points stay safe.
+- Removed dead FFI surface (`di_focus_stats`, `di_login_settings_url`) and the
+  unused `Core.defaultConfig` Swift wrapper.
+- Replaced the deprecated `LSCopyAllHandlersForURLScheme` with
+  `NSWorkspace.urlsForApplications(toOpen:)`.
+- One deprecated call remains on purpose: `activateIgnoringOtherApps` is still
+  required to force activation from an event tap (commented in the source).
+- No force casts, TODOs, debug prints or unused `Metrics` tokens remain.
+
 ## Remaining notes
 
 - The Windows WinUI shell is written but unverified on macOS; it must be built

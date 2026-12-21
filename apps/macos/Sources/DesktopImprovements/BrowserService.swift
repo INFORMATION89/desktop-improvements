@@ -33,10 +33,11 @@ final class BrowserService: ObservableObject {
         // returned twice (#39), so dedupe by bundle id.
         var bundleIDs = Set<String>()
         for scheme in ["http", "https"] {
-            if let handlers = LSCopyAllHandlersForURLScheme(
-                scheme as CFString
-            )?.takeRetainedValue() as? [String] {
-                bundleIDs.formUnion(handlers)
+            guard let probe = URL(string: "\(scheme)://example.com") else { continue }
+            for url in NSWorkspace.shared.urlsForApplications(toOpen: probe) {
+                if let bundleID = Bundle(url: url)?.bundleIdentifier {
+                    bundleIDs.insert(bundleID)
+                }
             }
         }
 

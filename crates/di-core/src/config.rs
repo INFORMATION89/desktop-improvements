@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 pub const APP_SUPPORT_DIR: &str = "DesktopImprovements";
 pub const CONFIG_FILE: &str = "config.toml";
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct Config {
     pub focus: FocusConfig,
@@ -22,19 +22,6 @@ pub struct Config {
     pub login: LoginConfig,
     pub window: WindowConfig,
     pub wallpaper: WallpaperConfig,
-}
-
-impl Default for Config {
-    fn default() -> Self {
-        Self {
-            focus: FocusConfig::default(),
-            browser: BrowserConfig::default(),
-            emoji: EmojiConfig::default(),
-            login: LoginConfig::default(),
-            window: WindowConfig::default(),
-            wallpaper: WallpaperConfig::default(),
-        }
-    }
 }
 
 /// Focus-follows-mouse settings.
@@ -308,7 +295,9 @@ pub fn default_config_path() -> PathBuf {
     #[cfg(target_os = "windows")]
     {
         if let Some(appdata) = std::env::var_os("APPDATA") {
-            return PathBuf::from(appdata).join(APP_SUPPORT_DIR).join(CONFIG_FILE);
+            return PathBuf::from(appdata)
+                .join(APP_SUPPORT_DIR)
+                .join(CONFIG_FILE);
         }
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]

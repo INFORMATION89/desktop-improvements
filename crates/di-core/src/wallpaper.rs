@@ -39,11 +39,7 @@ pub fn is_daytime(now: u32, day_start: u32, night_start: u32) -> bool {
     }
 }
 
-pub fn active_slot(
-    config: &WallpaperConfig,
-    now_minutes: u32,
-    is_dark: bool,
-) -> WallpaperSlot {
+pub fn active_slot(config: &WallpaperConfig, now_minutes: u32, is_dark: bool) -> WallpaperSlot {
     match config.switch_by {
         SwitchBy::Appearance => {
             if is_dark {
@@ -91,7 +87,11 @@ pub fn choose(
         WallpaperSlot::Light => (light_files, dark_files),
         WallpaperSlot::Dark => (dark_files, light_files),
     };
-    let files = if primary.is_empty() { fallback } else { primary };
+    let files = if primary.is_empty() {
+        fallback
+    } else {
+        primary
+    };
     if files.is_empty() {
         return None;
     }

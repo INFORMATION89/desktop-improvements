@@ -48,10 +48,6 @@ enum Core {
 
     static var version: String { takeString(di_version()) }
 
-    static func defaultConfig() -> AppConfig {
-        decodeConfig(takeString(di_config_default_json())) ?? AppConfig()
-    }
-
     static func loadConfig(path: String) -> ConfigLoadResult {
         let raw = path.withCString { takeString(di_config_load_json($0)) }
         guard let data = raw.data(using: .utf8),

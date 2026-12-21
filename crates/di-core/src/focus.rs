@@ -233,9 +233,7 @@ impl FocusState {
             return true;
         }
         if let Some((key, activated_at)) = self.last_activation {
-            if key == window.key()
-                && now_ms.saturating_sub(activated_at) < self.cfg.cooldown_ms
-            {
+            if key == window.key() && now_ms.saturating_sub(activated_at) < self.cfg.cooldown_ms {
                 return true;
             }
         }
@@ -301,6 +299,9 @@ impl FocusState {
 
 #[cfg(test)]
 mod tests {
+    // Test setup mutates one field at a time on purpose.
+    #![allow(clippy::field_reassign_with_default)]
+
     use super::*;
 
     fn window(bundle: &str, id: u32, title: &str) -> WindowInfo {

@@ -29,14 +29,15 @@ fn input(pointer: *const c_char) -> Option<String> {
 }
 
 fn output(value: impl Into<String>) -> *mut c_char {
-    CString::new(value.into())
-        .unwrap_or_default()
-        .into_raw()
+    CString::new(value.into()).unwrap_or_default().into_raw()
 }
 
 /// Release a string returned by this library.
 #[no_mangle]
-pub extern "C" fn di_string_free(pointer: *mut c_char) {
+/// # Safety
+/// Pointers must be valid for the duration of the call; nullable
+/// arguments are documented in the module header and DICore.h.
+pub unsafe extern "C" fn di_string_free(pointer: *mut c_char) {
     if !pointer.is_null() {
         unsafe { drop(CString::from_raw(pointer)) };
     }
@@ -59,15 +60,17 @@ pub extern "C" fn di_config_default_json() -> *mut c_char {
 /// Load (or create) the config at `path`. Returns
 /// `{"ok":true,"path":"…","config":{…}}` or `{"ok":false,"error":"…"}`.
 #[no_mangle]
-pub extern "C" fn di_config_load_json(path: *const c_char) -> *mut c_char {
+/// # Safety
+/// Pointers must be valid for the duration of the call; nullable
+/// arguments are documented in the module header and DICore.h.
+pub unsafe extern "C" fn di_config_load_json(path: *const c_char) -> *mut c_char {
     let Some(path) = input(path) else {
         return output(json!({"ok": false, "error": "invalid path"}).to_string());
     };
     let path = PathBuf::from(path);
     match Config::load(&path) {
         Ok(config) => output(
-            json!({"ok": true, "path": path.display().to_string(), "config": config})
-                .to_string(),
+            json!({"ok": true, "path": path.display().to_string(), "config": config}).to_string(),
         ),
         Err(error) => output(json!({"ok": false, "error": error.to_string()}).to_string()),
     }
@@ -75,7 +78,13 @@ pub extern "C" fn di_config_load_json(path: *const c_char) -> *mut c_char {
 
 /// Persist a JSON config as TOML. Returns `{"ok":true}` or `{"ok":false,…}`.
 #[no_mangle]
-pub extern "C" fn di_config_save(path: *const c_char, config_json: *const c_char) -> *mut c_char {
+/// # Safety
+/// Pointers must be valid for the duration of the call; nullable
+/// arguments are documented in the module header and DICore.h.
+pub unsafe extern "C" fn di_config_save(
+    path: *const c_char,
+    config_json: *const c_char,
+) -> *mut c_char {
     let (Some(path), Some(config_json)) = (input(path), input(config_json)) else {
         return output(json!({"ok": false, "error": "invalid arguments"}).to_string());
     };
@@ -98,7 +107,10 @@ pub struct DiFocus {
 }
 
 #[no_mangle]
-pub extern "C" fn di_focus_new(config_json: *const c_char) -> *mut DiFocus {
+/// # Safety
+/// Pointers must be valid for the duration of the call; nullable
+/// arguments are documented in the module header and DICore.h.
+pub unsafe extern "C" fn di_focus_new(config_json: *const c_char) -> *mut DiFocus {
     let config = input(config_json)
         .and_then(|text| serde_json::from_str::<FocusConfig>(&text).ok())
         .unwrap_or_default();
@@ -108,7 +120,10 @@ pub extern "C" fn di_focus_new(config_json: *const c_char) -> *mut DiFocus {
 }
 
 #[no_mangle]
-pub extern "C" fn di_focus_free(state: *mut DiFocus) {
+/// # Safety
+/// Pointers must be valid for the duration of the call; nullable
+/// arguments are documented in the module header and DICore.h.
+pub unsafe extern "C" fn di_focus_free(state: *mut DiFocus) {
     if !state.is_null() {
         unsafe { drop(Box::from_raw(state)) };
     }
@@ -127,7 +142,10 @@ fn action_json(action: FocusAction) -> *mut c_char {
 }
 
 #[no_mangle]
-pub extern "C" fn di_focus_mouse_move(
+/// # Safety
+/// Pointers must be valid for the duration of the call; nullable
+/// arguments are documented in the module header and DICore.h.
+pub unsafe extern "C" fn di_focus_mouse_move(
     state: *mut DiFocus,
     x: f64,
     y: f64,
@@ -146,7 +164,10 @@ pub extern "C" fn di_focus_mouse_move(
 }
 
 #[no_mangle]
-pub extern "C" fn di_focus_tick(
+/// # Safety
+/// Pointers must be valid for the duration of the call; nullable
+/// arguments are documented in the module header and DICore.h.
+pub unsafe extern "C" fn di_focus_tick(
     state: *mut DiFocus,
     now_ms: u64,
     hit_json: *const c_char,
@@ -159,7 +180,10 @@ pub extern "C" fn di_focus_tick(
 }
 
 #[no_mangle]
-pub extern "C" fn di_focus_mouse_down(
+/// # Safety
+/// Pointers must be valid for the duration of the call; nullable
+/// arguments are documented in the module header and DICore.h.
+pub unsafe extern "C" fn di_focus_mouse_down(
     state: *mut DiFocus,
     now_ms: u64,
     hit_json: *const c_char,
@@ -173,7 +197,10 @@ pub extern "C" fn di_focus_mouse_down(
 
 /// The shell tells us which window really has focus.
 #[no_mangle]
-pub extern "C" fn di_focus_set_focused(state: *mut DiFocus, hit_json: *const c_char) {
+/// # Safety
+/// Pointers must be valid for the duration of the call; nullable
+/// arguments are documented in the module header and DICore.h.
+pub unsafe extern "C" fn di_focus_set_focused(state: *mut DiFocus, hit_json: *const c_char) {
     let hit = hit_window(hit_json);
     if let Some(state) = unsafe { state.as_mut() } {
         state.state.on_focus_changed(hit);
@@ -181,14 +208,20 @@ pub extern "C" fn di_focus_set_focused(state: *mut DiFocus, hit_json: *const c_c
 }
 
 #[no_mangle]
-pub extern "C" fn di_focus_set_suppressed(state: *mut DiFocus, suppressed: bool) {
+/// # Safety
+/// Pointers must be valid for the duration of the call; nullable
+/// arguments are documented in the module header and DICore.h.
+pub unsafe extern "C" fn di_focus_set_suppressed(state: *mut DiFocus, suppressed: bool) {
     if let Some(state) = unsafe { state.as_mut() } {
         state.state.set_suppressed(suppressed);
     }
 }
 
 #[no_mangle]
-pub extern "C" fn di_focus_set_config(state: *mut DiFocus, config_json: *const c_char) {
+/// # Safety
+/// Pointers must be valid for the duration of the call; nullable
+/// arguments are documented in the module header and DICore.h.
+pub unsafe extern "C" fn di_focus_set_config(state: *mut DiFocus, config_json: *const c_char) {
     let config = input(config_json)
         .and_then(|text| serde_json::from_str::<FocusConfig>(&text).ok())
         .unwrap_or_default();
@@ -199,7 +232,10 @@ pub extern "C" fn di_focus_set_config(state: *mut DiFocus, config_json: *const c
 
 /// Milliseconds until the next decision could change, or -1 for "no timer".
 #[no_mangle]
-pub extern "C" fn di_focus_next_deadline(state: *mut DiFocus, now_ms: u64) -> i64 {
+/// # Safety
+/// Pointers must be valid for the duration of the call; nullable
+/// arguments are documented in the module header and DICore.h.
+pub unsafe extern "C" fn di_focus_next_deadline(state: *mut DiFocus, now_ms: u64) -> i64 {
     let Some(state) = (unsafe { state.as_ref() }) else {
         return -1;
     };
@@ -209,20 +245,15 @@ pub extern "C" fn di_focus_next_deadline(state: *mut DiFocus, now_ms: u64) -> i6
     }
 }
 
-#[no_mangle]
-pub extern "C" fn di_focus_stats(state: *mut DiFocus) -> *mut c_char {
-    let activations = unsafe { state.as_ref() }
-        .map(|state| state.state.activations())
-        .unwrap_or(0);
-    output(json!({ "activations": activations }).to_string())
-}
-
 // ---------------------------------------------------------------------------
 // Emoji shortcodes
 // ---------------------------------------------------------------------------
 
 #[no_mangle]
-pub extern "C" fn di_emoji_expand(
+/// # Safety
+/// Pointers must be valid for the duration of the call; nullable
+/// arguments are documented in the module header and DICore.h.
+pub unsafe extern "C" fn di_emoji_expand(
     text: *const c_char,
     symbols: bool,
     gifs: bool,
@@ -237,7 +268,10 @@ pub extern "C" fn di_emoji_expand(
 
 /// Returns a `BrowserTarget` JSON object or `null`.
 #[no_mangle]
-pub extern "C" fn di_browser_route(
+/// # Safety
+/// Pointers must be valid for the duration of the call; nullable
+/// arguments are documented in the module header and DICore.h.
+pub unsafe extern "C" fn di_browser_route(
     url: *const c_char,
     rules_json: *const c_char,
     default_browser: *const c_char,
@@ -260,7 +294,10 @@ pub struct DiWindowKeeper {
 }
 
 #[no_mangle]
-pub extern "C" fn di_window_keeper_new(config_json: *const c_char) -> *mut DiWindowKeeper {
+/// # Safety
+/// Pointers must be valid for the duration of the call; nullable
+/// arguments are documented in the module header and DICore.h.
+pub unsafe extern "C" fn di_window_keeper_new(config_json: *const c_char) -> *mut DiWindowKeeper {
     let config = input(config_json)
         .and_then(|text| serde_json::from_str::<WindowConfig>(&text).ok())
         .unwrap_or_default();
@@ -270,14 +307,20 @@ pub extern "C" fn di_window_keeper_new(config_json: *const c_char) -> *mut DiWin
 }
 
 #[no_mangle]
-pub extern "C" fn di_window_keeper_free(state: *mut DiWindowKeeper) {
+/// # Safety
+/// Pointers must be valid for the duration of the call; nullable
+/// arguments are documented in the module header and DICore.h.
+pub unsafe extern "C" fn di_window_keeper_free(state: *mut DiWindowKeeper) {
     if !state.is_null() {
         unsafe { drop(Box::from_raw(state)) };
     }
 }
 
 #[no_mangle]
-pub extern "C" fn di_window_keeper_set_config(
+/// # Safety
+/// Pointers must be valid for the duration of the call; nullable
+/// arguments are documented in the module header and DICore.h.
+pub unsafe extern "C" fn di_window_keeper_set_config(
     state: *mut DiWindowKeeper,
     config_json: *const c_char,
 ) {
@@ -292,7 +335,10 @@ pub extern "C" fn di_window_keeper_set_config(
 /// Returns `{"decision":"keep"}`, `{"decision":"snap","frame":{…}}` or
 /// `{"decision":"clamp","frame":{…}}`.
 #[no_mangle]
-pub extern "C" fn di_window_keeper_observe(
+/// # Safety
+/// Pointers must be valid for the duration of the call; nullable
+/// arguments are documented in the module header and DICore.h.
+pub unsafe extern "C" fn di_window_keeper_observe(
     state: *mut DiWindowKeeper,
     frame_json: *const c_char,
     visible_json: *const c_char,
@@ -308,7 +354,10 @@ pub extern "C" fn di_window_keeper_observe(
 
 /// Grid layout: returns a `Rect` array in the same order as `frames_json`.
 #[no_mangle]
-pub extern "C" fn di_window_arrange(
+/// # Safety
+/// Pointers must be valid for the duration of the call; nullable
+/// arguments are documented in the module header and DICore.h.
+pub unsafe extern "C" fn di_window_arrange(
     frames_json: *const c_char,
     bounds_json: *const c_char,
     gap: f64,
@@ -330,7 +379,10 @@ pub extern "C" fn di_window_arrange(
 
 /// Returns a `WallpaperChoice` JSON object or `null`.
 #[no_mangle]
-pub extern "C" fn di_wallpaper_choose(
+/// # Safety
+/// Pointers must be valid for the duration of the call; nullable
+/// arguments are documented in the module header and DICore.h.
+pub unsafe extern "C" fn di_wallpaper_choose(
     config_json: *const c_char,
     now_minutes: u32,
     epoch_minutes: u64,
@@ -372,11 +424,6 @@ pub extern "C" fn di_login_plan(desired: bool, status: u32, path_matches: bool) 
     plan(desired, LoginStatus::from_code(status), path_matches).code()
 }
 
-#[no_mangle]
-pub extern "C" fn di_login_settings_url() -> *mut c_char {
-    output(di_core::login::MACOS_SETTINGS_URL)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -386,7 +433,7 @@ mod tests {
             .to_str()
             .expect("utf8")
             .to_owned();
-        di_string_free(pointer);
+        unsafe { di_string_free(pointer) };
         text
     }
 
@@ -400,21 +447,20 @@ mod tests {
     #[test]
     fn emoji_roundtrip_across_ffi() {
         let input = CString::new(":rocket:").unwrap();
-        let result = take(di_emoji_expand(input.as_ptr(), true, false));
+        let result = take(unsafe { di_emoji_expand(input.as_ptr(), true, false) });
         assert_eq!(result, "🚀");
     }
 
     #[test]
     fn focus_state_is_opaque_but_usable() {
-        let state = di_focus_new(std::ptr::null());
+        let state = unsafe { di_focus_new(std::ptr::null()) };
         assert!(!state.is_null());
-        let hit = CString::new(
-            r#"{"pid":1,"window_id":2,"bundle_id":"com.example.App","title":"Doc"}"#,
-        )
-        .unwrap();
-        let action = take(di_focus_mouse_move(state, 0.0, 0.0, 10, hit.as_ptr()));
+        let hit =
+            CString::new(r#"{"pid":1,"window_id":2,"bundle_id":"com.example.App","title":"Doc"}"#)
+                .unwrap();
+        let action = take(unsafe { di_focus_mouse_move(state, 0.0, 0.0, 10, hit.as_ptr()) });
         assert!(action.contains("\"action\":\"none\"") || action.contains("\"activate\""));
-        di_focus_free(state);
+        unsafe { di_focus_free(state) };
     }
 
     #[test]

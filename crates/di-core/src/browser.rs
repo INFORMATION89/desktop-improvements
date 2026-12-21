@@ -42,10 +42,7 @@ pub fn host_of(url: &str) -> Option<&str> {
             url
         }
     };
-    let rest = rest
-        .split(['/', '?', '#'])
-        .next()
-        .unwrap_or(rest);
+    let rest = rest.split(['/', '?', '#']).next().unwrap_or(rest);
     let host = rest.rsplit_once('@').map(|(_, host)| host).unwrap_or(rest);
     let host = host.split_once(':').map(|(host, _)| host).unwrap_or(host);
     if host.is_empty() {
@@ -56,7 +53,8 @@ pub fn host_of(url: &str) -> Option<&str> {
 }
 
 pub fn target_from(browser: &str, profile: Option<String>) -> BrowserTarget {
-    let looks_like_bundle_id = browser.contains('.') && !browser.contains('/') && !browser.contains('\\');
+    let looks_like_bundle_id =
+        browser.contains('.') && !browser.contains('/') && !browser.contains('\\');
     BrowserTarget {
         browser: browser.to_string(),
         bundle_id: looks_like_bundle_id.then(|| browser.to_string()),
@@ -93,7 +91,10 @@ mod tests {
     #[test]
     fn parses_hosts() {
         assert_eq!(host_of("https://github.com/a/b"), Some("github.com"));
-        assert_eq!(host_of("http://user:pass@example.com:8080/x"), Some("example.com"));
+        assert_eq!(
+            host_of("http://user:pass@example.com:8080/x"),
+            Some("example.com")
+        );
         assert_eq!(host_of("example.com/path"), Some("example.com"));
         assert_eq!(host_of("mailto:me@example.com"), None);
     }
