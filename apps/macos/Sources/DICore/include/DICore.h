@@ -58,6 +58,7 @@ char *di_wallpaper_choose(const char *config_json, uint32_t now_minutes,
                           uint64_t epoch_minutes, bool is_dark,
                           const char *light_files_json,
                           const char *dark_files_json, uint64_t seed);
+char *di_wallpaper_filter(const char *files_json, const char *exclude_json);
 
 #ifdef __cplusplus
 }

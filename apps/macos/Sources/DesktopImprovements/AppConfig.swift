@@ -119,4 +119,6 @@ struct WallpaperSettings: Codable, Equatable {
     var nightStartMinutes: UInt32 = 19 * 60
     var rotateMinutes: UInt32 = 0
     var imageScaling: WallpaperScaling = .fill
+    var exclude: [String] = []
+    var minPixels: UInt32 = 0
 }

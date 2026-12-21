@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import DICore
 import Foundation
+import ImageIO
 
 private struct WallpaperChoicePayload: Decodable {
     let slot: String
@@ -34,6 +35,7 @@ final class WallpaperService: ObservableObject {
     private var spaceObserver: NSObjectProtocol?
     private var lightFiles: [String] = []
     private var darkFiles: [String] = []
+    private var pixelSizeCache: [String: CGSize] = [:]
     /// Per-launch random seed for rotation; the same seed is used for the
     /// "next" preview so it matches what rotation will pick.
     private let rotationSeed = UInt64.random(in: UInt64.min...UInt64.max)
@@ -139,7 +141,21 @@ final class WallpaperService: ObservableObject {
 
     func revealCurrent() {
         guard let lastImage else { return }
-        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: lastImage)])
+        reveal(path: lastImage)
+    }
+
+    func reveal(path: String) {
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+    }
+
+    func copyPath(_ path: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(path, forType: .string)
+    }
+
+    func removeFromHistory(path: String) {
+        history.removeAll { $0 == path }
+        UserDefaults.standard.set(history, forKey: Self.historyKey)
     }
 
     /// Pick the current image and apply it if it changed (or `force`).
@@ -288,18 +304,64 @@ final class WallpaperService: ObservableObject {
         guard FileManager.default.fileExists(atPath: source, isDirectory: &isDirectory) else {
             return []
         }
-        if !isDirectory.boolValue {
-            return [source]
+
+        let files: [String]
+        if isDirectory.boolValue {
+            let url = URL(fileURLWithPath: source)
+            let contents = (try? FileManager.default.contentsOfDirectory(
+                at: url,
+                includingPropertiesForKeys: nil
+            )) ?? []
+            files = contents
+                .filter { Self.imageExtensions.contains($0.pathExtension.lowercased()) }
+                .map(\.path)
+                .sorted()
+        } else {
+            files = [source]
         }
-        let url = URL(fileURLWithPath: source)
-        let contents = (try? FileManager.default.contentsOfDirectory(
-            at: url,
-            includingPropertiesForKeys: nil
-        )) ?? []
-        return contents
-            .filter { Self.imageExtensions.contains($0.pathExtension.lowercased()) }
-            .map(\.path)
-            .sorted()
+        return filterBySize(filterExcluded(files))
+    }
+
+    private func filterExcluded(_ files: [String]) -> [String] {
+        guard !settings.exclude.isEmpty else { return files }
+        let filesJSON = encode(files)
+        let excludeJSON = encode(settings.exclude)
+        let raw = filesJSON.withCString { filesPointer in
+            excludeJSON.withCString { excludePointer in
+                takeString(di_wallpaper_filter(filesPointer, excludePointer))
+            }
+        }
+        guard let data = raw.data(using: .utf8),
+              let filtered = try? Core.decoder.decode([String].self, from: data)
+        else { return files }
+        return filtered
+    }
+
+    private func filterBySize(_ files: [String]) -> [String] {
+        guard settings.minPixels > 0 else { return files }
+        let minimum = CGFloat(settings.minPixels)
+        return files.filter { path in
+            guard let size = pixelSize(of: path) else { return true }
+            return size.width >= minimum && size.height >= minimum
+        }
+    }
+
+    private func pixelSize(of path: String) -> CGSize? {
+        if let cached = pixelSizeCache[path] {
+            return cached
+        }
+        guard let source = CGImageSourceCreateWithURL(
+            URL(fileURLWithPath: path) as CFURL,
+            nil
+        ),
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil)
+                as? [CFString: Any],
+            let width = properties[kCGImagePropertyPixelWidth] as? Int,
+            let height = properties[kCGImagePropertyPixelHeight] as? Int
+        else { return nil }
+        let size = CGSize(width: width, height: height)
+        pixelSizeCache[path] = size
+        return size
     }
 
     private func watchFolders() {

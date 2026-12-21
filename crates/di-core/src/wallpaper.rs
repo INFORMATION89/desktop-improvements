@@ -115,6 +115,19 @@ pub fn choose(
     })
 }
 
+/// Drop files matching any exclude pattern (globs or substrings).
+pub fn filter_files(files: &[String], exclude: &[String]) -> Vec<String> {
+    files
+        .iter()
+        .filter(|file| {
+            !exclude
+                .iter()
+                .any(|pattern| crate::matcher::matches(pattern, file))
+        })
+        .cloned()
+        .collect()
+}
+
 /// SplitMix64-style mix: deterministic for one (tick, seed), spread across len.
 fn random_index(tick: u64, seed: u64, len: usize) -> usize {
     if len <= 1 {
@@ -218,6 +231,14 @@ mod tests {
         let dark = files(&["night.png"]);
         let choice = choose(&config, 0, 0, false, &[], &dark, 0).expect("fallback");
         assert_eq!(choice.path, "night.png");
+    }
+
+    #[test]
+    fn excludes_matching_files() {
+        let all = files(&["a.png", "private-1.jpg", "b.png"]);
+        let kept = filter_files(&all, &["private-*".to_string()]);
+        assert_eq!(kept, files(&["a.png", "b.png"]));
+        assert_eq!(filter_files(&all, &[]), all);
     }
 
     #[test]

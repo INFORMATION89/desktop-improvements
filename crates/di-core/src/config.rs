@@ -192,6 +192,10 @@ pub struct WallpaperConfig {
     pub rotate_minutes: u32,
     /// How the picture is fitted to the screen.
     pub image_scaling: ImageScaling,
+    /// Filename or path patterns to skip.
+    pub exclude: Vec<String>,
+    /// Skip images smaller than this many pixels on either side (0 = any).
+    pub min_pixels: u32,
 }
 
 /// Mirrors the scaling choices in macOS Desktop settings.
@@ -215,6 +219,8 @@ impl Default for WallpaperConfig {
             night_start_minutes: 19 * 60,
             rotate_minutes: 0,
             image_scaling: ImageScaling::Fill,
+            exclude: Vec::new(),
+            min_pixels: 0,
         }
     }
 }

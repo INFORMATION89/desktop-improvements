@@ -15,9 +15,11 @@ enum Metrics {
     static let contentMinWidth: CGFloat = 560
     static let contentMinHeight: CGFloat = 420
 
-    // Spacing (4 pt-derived, used by the settings UI)
+    // Spacing (4 pt scale)
     static let spacingXS: CGFloat = 4
     static let spacingS: CGFloat = 8
+    static let spacingM: CGFloat = 12
+    static let spacingL: CGFloat = 16
 
     // Controls
     static let appIconSize: CGFloat = 16
@@ -51,4 +53,7 @@ enum Metrics {
     static let carouselCorner: CGFloat = 6
     static let wallpaperPreviewPixelSize: Int = 1_600
     static let carouselPixelSize: Int = 360
+    static let quickLookPixelSize: Int = 3_000
+    static let quickLookWidth: CGFloat = 720
+    static let quickLookHeight: CGFloat = 520
 }

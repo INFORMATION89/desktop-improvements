@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct WallpaperSettingsView: View {
     @EnvironmentObject private var app: AppState
     @State private var pairLightDark = false
+    @State private var previewPath: String?
 
     private var rotateMinutes: Binding<Int> {
         Binding(
@@ -52,8 +53,26 @@ struct WallpaperSettingsView: View {
         isFolder(app.config.wallpaper.light) || isFolder(app.config.wallpaper.dark)
     }
 
-    private var carouselItems: [WallpaperCarouselItem] {
-        var items = app.wallpaper.history.enumerated().map { index, path in
+    private var excludePatterns: Binding<String> {
+        Binding(
+            get: { app.config.wallpaper.exclude.joined(separator: "\n") },
+            set: { value in
+                app.config.wallpaper.exclude = value
+                    .split(separator: "\n")
+                    .map(String.init)
+                    .filter { !$0.isEmpty }
+            }
+        )
+    }
+
+    private var minPixels: Binding<Int> {
+        Binding(
+            get: { Int(app.config.wallpaper.minPixels) },
+            set: { app.config.wallpaper.minPixels = UInt32(max(0, $0)) }
+        )
+    }
+
+    private var carouselItems: [WallpaperCarouselItem] {        var items = app.wallpaper.history.enumerated().map { index, path in
             WallpaperCarouselItem(
                 path: path,
                 label: index == 0 ? "Current" : "\(index) back"
@@ -104,8 +123,15 @@ struct WallpaperSettingsView: View {
             Section {
                 Toggle("Manage the wallpaper", isOn: $app.config.wallpaper.enabled)
                 WallpaperPreview(path: app.wallpaper.lastImage)
+                    .onTapGesture(count: 2) {
+                        previewPath = app.wallpaper.lastImage
+                    }
+                    .help("Double-click to preview")
                 if !carouselItems.isEmpty {
-                    WallpaperCarousel(items: carouselItems) { path in
+                    WallpaperCarousel(
+                        items: carouselItems,
+                        slot: app.wallpaper.lastSlot
+                    ) { path in
                         app.wallpaper.select(path: path)
                     }
                 }
@@ -155,7 +181,23 @@ struct WallpaperSettingsView: View {
             } header: {
                 Text("Pictures")
             } footer: {
-                Text("Choose a picture or a folder. A single source is used for both appearances.")
+                Text("Choose a picture or a folder. A single source is used for both appearances. Drop a picture or folder on a row to set it.")
+            }
+
+            Section {
+                TextField("One per line", text: excludePatterns, axis: .vertical)
+                    .lineLimit(2...4)
+                Stepper(value: minPixels, in: 0...8000, step: 100) {
+                    Text(
+                        app.config.wallpaper.minPixels == 0
+                            ? "Any image size"
+                            : "At least \(app.config.wallpaper.minPixels) px"
+                    )
+                }
+            } header: {
+                Text("Filtering")
+            } footer: {
+                Text("Excluded patterns skip matching files (globs allowed). Small images are skipped when a minimum is set.")
             }
 
             if hasFolderSource {
@@ -207,6 +249,18 @@ struct WallpaperSettingsView: View {
         .formStyle(.grouped)
         .onAppear {
             pairLightDark = !app.config.wallpaper.dark.isEmpty
+        }
+        .sheet(
+            isPresented: Binding(
+                get: { previewPath != nil },
+                set: { if !$0 { previewPath = nil } }
+            )
+        ) {
+            if let previewPath {
+                WallpaperQuickLook(path: previewPath) {
+                    self.previewPath = nil
+                }
+            }
         }
     }
 

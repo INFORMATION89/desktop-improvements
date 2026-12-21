@@ -415,6 +415,26 @@ pub unsafe extern "C" fn di_wallpaper_choose(
     }
 }
 
+/// # Safety
+/// Pointers must be valid for the duration of the call; nullable
+/// arguments are documented in the module header and DICore.h.
+#[no_mangle]
+pub unsafe extern "C" fn di_wallpaper_filter(
+    files_json: *const c_char,
+    exclude_json: *const c_char,
+) -> *mut c_char {
+    let files: Vec<String> = input(files_json)
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+    let exclude: Vec<String> = input(exclude_json)
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+    output(
+        serde_json::to_string(&di_core::wallpaper::filter_files(&files, &exclude))
+            .unwrap_or_else(|_| "[]".into()),
+    )
+}
+
 // ---------------------------------------------------------------------------
 // Login item planning
 // ---------------------------------------------------------------------------
