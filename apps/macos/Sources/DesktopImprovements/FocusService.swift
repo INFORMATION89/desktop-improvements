@@ -56,6 +56,7 @@ final class FocusService: ObservableObject {
     private var controlHeld = false
     private var spaceSuppressed = false
     private var lastLoggedHit: UInt32?
+    private var lastHitTestPoint: CGPoint?
 
     init() {
         state = di_focus_new(nil)
@@ -216,15 +217,23 @@ final class FocusService: ObservableObject {
                 && !CGEventSource.flagsState(.combinedSessionState).contains(.maskControl) {
                 setControlHeld(false)
             }
-            let hit = currentHit(at: point)
-            lastHit = hit
-            if hit?.windowId != lastLoggedHit {
-                lastLoggedHit = hit?.windowId
-                Diagnostics.log(
-                    "hit \(hit?.bundleId ?? "none") id=\(hit?.windowId ?? 0) title=\(hit?.title ?? "")"
-                )
+            // Re-enumerate windows only after a real pointer move. The engine
+            // still sees every event, with the cached window in between.
+            let distance = lastHitTestPoint.map {
+                hypot($0.x - point.x, $0.y - point.y)
+            } ?? .greatestFiniteMagnitude
+            if distance >= Metrics.hitTestMinimumDelta {
+                lastHitTestPoint = point
+                let hit = currentHit(at: point)
+                lastHit = hit
+                if hit?.windowId != lastLoggedHit {
+                    lastLoggedHit = hit?.windowId
+                    Diagnostics.log(
+                        "hit \(hit?.bundleId ?? "none") id=\(hit?.windowId ?? 0) title=\(hit?.title ?? "")"
+                    )
+                }
             }
-            let action = callCore(move: true, hit: hit, point: point)
+            let action = callCore(move: true, hit: lastHit, point: point)
             handle(action: action)
         case .leftMouseDown:
             cancelDeadline()

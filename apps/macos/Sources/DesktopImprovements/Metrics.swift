@@ -43,6 +43,8 @@ enum Metrics {
     // Window keeper
     static let keeperPollMs: Int = 150
     static let keeperPollLeewayMs: Int = 25
+    static let keeperIdleThresholdMs: Int = 1_500
+    static let hitTestMinimumDelta: CGFloat = 2
     static let keeperApplyGuardMs: UInt64 = 400
     static let keeperPostDropGraceMs: UInt64 = 350
     static let keeperPostDropTickMs: Int = 380
