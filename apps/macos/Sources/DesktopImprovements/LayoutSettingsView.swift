@@ -3,34 +3,6 @@ import SwiftUI
 struct LayoutSettingsView: View {
     @EnvironmentObject private var app: AppState
 
-    private var drift: Binding<Double> {
-        Binding(
-            get: { app.config.window.driftTolerance },
-            set: { app.config.window.driftTolerance = $0.rounded() }
-        )
-    }
-
-    private var intentional: Binding<Double> {
-        Binding(
-            get: { app.config.window.intentionalThreshold },
-            set: { app.config.window.intentionalThreshold = $0.rounded() }
-        )
-    }
-
-    private var margin: Binding<Double> {
-        Binding(
-            get: { app.config.window.edgeMargin },
-            set: { app.config.window.edgeMargin = $0.rounded() }
-        )
-    }
-
-    private var gap: Binding<Double> {
-        Binding(
-            get: { app.config.window.gap },
-            set: { app.config.window.gap = $0.rounded() }
-        )
-    }
-
     var body: some View {
         Form {
             Section {
@@ -49,28 +21,20 @@ struct LayoutSettingsView: View {
             }
 
             Section {
-                LabeledContent("Snap-back threshold") {
-                    HStack {
-                        Slider(value: drift, in: 2...30)
-                        Text("\(Int(app.config.window.driftTolerance)) pt")
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                LabeledContent("Intentional resize") {
-                    HStack {
-                        Slider(value: intentional, in: 10...80)
-                        Text("\(Int(app.config.window.intentionalThreshold)) pt")
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                    }
-                }
+                presetPicker(
+                    "Snap-back threshold",
+                    keyPath: \.driftTolerance,
+                    presets: [4, 8, 16]
+                )
+                presetPicker(
+                    "Intentional resize",
+                    keyPath: \.intentionalThreshold,
+                    presets: [16, 24, 48]
+                )
                 LabeledContent("Edge margin") {
-                    HStack {
-                        Slider(value: margin, in: 0...32)
+                    Stepper(value: margin, in: 0...64) {
                         Text("\(Int(app.config.window.edgeMargin)) pt")
                             .monospacedDigit()
-                            .foregroundStyle(.secondary)
                     }
                 }
             } header: {
@@ -80,14 +44,7 @@ struct LayoutSettingsView: View {
             }
 
             Section {
-                LabeledContent("Gap") {
-                    HStack {
-                        Slider(value: gap, in: 0...32)
-                        Text("\(Int(app.config.window.gap)) pt")
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                    }
-                }
+                presetPicker("Gap", keyPath: \.gap, presets: [0, 8, 16])
                 HStack {
                     Button("Arrange windows of the front app") {
                         app.windowKeeper.arrangeWindows()
@@ -109,5 +66,44 @@ struct LayoutSettingsView: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    private var margin: Binding<Int> {
+        Binding(
+            get: { Int(app.config.window.edgeMargin) },
+            set: { app.config.window.edgeMargin = Double($0) }
+        )
+    }
+
+    private func presetPicker(
+        _ title: String,
+        keyPath: WritableKeyPath<WindowSettings, Double>,
+        presets: [Double]
+    ) -> some View {
+        LabeledContent(title) {
+            Picker(title, selection: presetBinding(keyPath, presets: presets)) {
+                ForEach(presets, id: \.self) { value in
+                    Text("\(Int(value)) pt").tag(value)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+        }
+    }
+
+    /// Map a stored value onto the nearest of three presets.
+    private func presetBinding(
+        _ keyPath: WritableKeyPath<WindowSettings, Double>,
+        presets: [Double]
+    ) -> Binding<Double> {
+        Binding(
+            get: {
+                let current = app.config.window[keyPath: keyPath]
+                return presets.min {
+                    abs($0 - current) < abs($1 - current)
+                } ?? presets[0]
+            },
+            set: { app.config.window[keyPath: keyPath] = $0 }
+        )
     }
 }
