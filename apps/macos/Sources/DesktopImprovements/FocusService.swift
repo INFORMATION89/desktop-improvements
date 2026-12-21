@@ -48,7 +48,6 @@ final class FocusService: ObservableObject {
     private var lastHitFrame: CGRect?
     private var lastCursor = CGPoint.zero
     private let startedAt = DispatchTime.now().uptimeNanoseconds
-    private let mainDisplayHeight = CGDisplayBounds(CGMainDisplayID()).height
     private var axApps: [pid_t: AXUIElement] = [:]
     private var axWindows: [pid_t: [AXUIElement]] = [:]
     private var currentFocused: HoverWindow?
@@ -208,7 +207,7 @@ final class FocusService: ObservableObject {
                 cancelDeadline()
                 return
             }
-            let point = topLeftPoint(event.location)
+            let point = event.location
             lastCursor = point
             // Self-heal a missed Control key-up: never stay suppressed.
             if controlHeld
@@ -230,7 +229,7 @@ final class FocusService: ObservableObject {
             guard settings.clickToFocus, !IsSecureEventInputEnabled() else {
                 return
             }
-            let point = topLeftPoint(event.location)
+            let point = event.location
             // Clicks on the title bar and traffic lights are window
             // management, not "focus this window".
             guard !isWindowChrome(at: point) else {
@@ -394,10 +393,6 @@ final class FocusService: ObservableObject {
 
     // MARK: - Window discovery
 
-    private func topLeftPoint(_ quartzPoint: CGPoint) -> CGPoint {
-        CGPoint(x: quartzPoint.x, y: mainDisplayHeight - quartzPoint.y)
-    }
-
     private func windowUnderPointer(at point: CGPoint) -> HoverWindow? {
         guard let list = CGWindowListCopyWindowInfo(
             [.optionOnScreenOnly, .excludeDesktopElements],
@@ -507,18 +502,34 @@ final class FocusService: ObservableObject {
             return false
         }
 
-        guard settings.raiseWindow || settings.focusWindow else {
-            return true
+        guard settings.raiseWindow else {
+            guard settings.focusWindow else { return true }
+
+            var previousWindowID: CGWindowID?
+            if application.isActive {
+                var focusedValue: CFTypeRef?
+                if AXUIElementCopyAttributeValue(
+                    appElement(pid: window.pid),
+                    kAXFocusedWindowAttribute as CFString,
+                    &focusedValue
+                ) == .success, let focusedValue, let focusedWindow = axElement(focusedValue) {
+                    previousWindowID = axWindowID(of: focusedWindow)
+                }
+            }
+            if previousWindowID == window.windowId { return true }
+
+            let focused = focusWindowWithoutRaising(
+                pid: window.pid,
+                windowID: window.windowId,
+                previousWindowID: previousWindowID
+            )
+            if !focused {
+                Diagnostics.log("activate.focus-only-failed \(window.bundleId) id=\(window.windowId)")
+            }
+            return focused
         }
 
-        // activate(options: []) is cooperative and often ignored for a
-        // background app; ignoringOtherApps is deprecated but still the only
-        // way to force activation from an event tap.
-        var options: NSApplication.ActivationOptions = [.activateIgnoringOtherApps]
-        if settings.raiseWindow {
-            options.insert(.activateAllWindows)
-        }
-        let activated = application.activate(options: options)
+        let activated = application.activate(options: [.activateIgnoringOtherApps, .activateAllWindows])
 
         let appElement = appElement(pid: window.pid)
         let frontmostError = AXUIElementSetAttributeValue(
@@ -534,10 +545,7 @@ final class FocusService: ObservableObject {
             return !settings.focusWindow || application.isActive
         }
 
-        var raiseError: AXError = .success
-        if settings.raiseWindow {
-            raiseError = AXUIElementPerformAction(windowElement, kAXRaiseAction as CFString)
-        }
+        let raiseError = AXUIElementPerformAction(windowElement, kAXRaiseAction as CFString)
 
         var focusError: AXError = .success
         var mainError: AXError = .success

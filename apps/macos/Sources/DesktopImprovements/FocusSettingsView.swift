@@ -60,7 +60,7 @@ struct FocusSettingsView: View {
             Section {
                 Toggle("Focus follows mouse", isOn: $app.config.focus.enabled)
             } footer: {
-                Text("Hover a window to bring it to the front.")
+                Text("Use the pointer to switch between windows.")
             }
 
             Section {
@@ -102,7 +102,7 @@ struct FocusSettingsView: View {
             } header: {
                 Text("Behaviour")
             } footer: {
-                Text("Focus activates the hovered window. Raise also orders all of the app's windows and raises this one above its siblings. macOS cannot focus a background window without bringing its app forward.")
+                Text("Focus sends keyboard input to the hovered window. Raise brings the hovered window to the front.")
             }
 
             Section {

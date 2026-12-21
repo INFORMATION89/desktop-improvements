@@ -22,6 +22,8 @@ final class WallpaperService: ObservableObject {
     @Published private(set) var history: [String] = []
     /// The next image the rotation would show, when it is known.
     @Published private(set) var nextImage: String?
+    /// True when the active source has more than one picture to pick from.
+    @Published private(set) var canChooseAnother = false
 
     private var settings = WallpaperSettings()
     private var timer: DispatchSourceTimer?
@@ -112,14 +114,47 @@ final class WallpaperService: ObservableObject {
             lastSlot = choice.slot
             setWallpaper(choice.path)
         }
+        canChooseAnother = filesForCurrentSlot().count > 1
+        updateNext(at: epochMinutes)
+    }
+
+    /// Apply another picture from the active folder at random.
+    func chooseRandom() {
+        let files = filesForCurrentSlot()
+        let candidates = files.filter { $0 != lastImage }
+        guard let pick = candidates.randomElement() else { return }
+
+        setWallpaper(pick)
+        canChooseAnother = files.count > 1
+        let epochMinutes = UInt64(Date().timeIntervalSince1970 / 60)
         updateNext(at: epochMinutes)
     }
 
     /// Apply one specific image, for example from the history carousel.
     func select(path: String) {
         setWallpaper(path)
+        canChooseAnother = filesForCurrentSlot().count > 1
         let epochMinutes = UInt64(Date().timeIntervalSince1970 / 60)
         updateNext(at: epochMinutes)
+    }
+
+    private var isDarkAppearance: Bool {
+        if let application = NSApp {
+            return application.effectiveAppearance
+                .bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        }
+        return UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark"
+    }
+
+    private func filesForCurrentSlot() -> [String] {
+        switch lastSlot {
+        case "dark":
+            return darkFiles.isEmpty ? lightFiles : darkFiles
+        case "light":
+            return lightFiles.isEmpty ? darkFiles : lightFiles
+        default:
+            return lightFiles.isEmpty ? darkFiles : lightFiles
+        }
     }
 
     private func choose(at epochMinutes: UInt64) -> WallpaperChoicePayload? {
@@ -127,13 +162,7 @@ final class WallpaperService: ObservableObject {
         let components = Calendar.current.dateComponents([.hour, .minute], from: now)
         let nowMinutes = UInt32((components.hour ?? 0) * 60 + (components.minute ?? 0))
 
-        let isDark: Bool
-        if let application = NSApp {
-            isDark = application.effectiveAppearance
-                .bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        } else {
-            isDark = UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark"
-        }
+        let isDark = isDarkAppearance
 
         let configJSON = encode(settings)
         let lightJSON = encode(lightFiles)

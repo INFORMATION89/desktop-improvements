@@ -109,6 +109,13 @@ struct WallpaperSettingsView: View {
                         app.wallpaper.select(path: path)
                     }
                 }
+                if app.wallpaper.canChooseAnother {
+                    Button {
+                        app.wallpaper.chooseRandom()
+                    } label: {
+                        Label("Choose Another", systemImage: "shuffle")
+                    }
+                }
                 statusLine
             } footer: {
                 Text("Sets the desktop picture on every screen and re-applies it when you change Space.")
