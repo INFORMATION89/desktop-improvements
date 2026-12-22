@@ -189,14 +189,30 @@ final class WallpaperService: ObservableObject {
 
         let epochMinutes = UInt64(Date().timeIntervalSince1970 / 60)
         guard let choice = choose(at: epochMinutes) else { return }
+        let previousSlot = lastSlot
+        let slotChanged = previousSlot != nil && previousSlot != choice.slot
         lastSlot = choice.slot
 
-        // With rotation off, keep the picture the person picked for this slot.
+        // A folder means a random picture. Re-roll when the slot is first
+        // used, when the appearance changes, or when the saved one is gone;
+        // otherwise keep the picture already showing.
         var chosenPath = choice.path
-        if settings.rotateMinutes == 0,
-           let manual = manualChoices[choice.slot],
-           files(for: choice.slot).contains(manual) {
-            chosenPath = manual
+        if settings.rotateMinutes == 0 {
+            let folderFiles = files(for: choice.slot)
+            if folderFiles.count > 1 {
+                let saved = manualChoices[choice.slot]
+                if !slotChanged, let saved, folderFiles.contains(saved) {
+                    chosenPath = saved
+                } else {
+                    let candidates = folderFiles.filter { $0 != lastImage }
+                    chosenPath = (candidates.isEmpty ? folderFiles).randomElement()
+                        ?? choice.path
+                    manualChoices[choice.slot] = chosenPath
+                    UserDefaults.standard.set(manualChoices, forKey: Self.manualKey)
+                }
+            } else if let only = folderFiles.first {
+                chosenPath = only
+            }
         }
 
         let tick = settings.rotateMinutes > 0
