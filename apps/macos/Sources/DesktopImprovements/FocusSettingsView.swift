@@ -98,16 +98,16 @@ struct FocusSettingsView: View {
 
             Section {
                 Toggle("Focus follows mouse", isOn: $app.config.focus.enabled)
-                Toggle("Focus the hovered window", isOn: $app.config.focus.focusWindow)
+                Toggle("Bring the hovered window forward", isOn: $app.config.focus.focusWindow)
                     .disabled(!app.config.focus.enabled)
-                Toggle("Raise it above other windows", isOn: $app.config.focus.raiseWindow)
+                Toggle("Bring all of the app's windows forward", isOn: $app.config.focus.raiseWindow)
                     .disabled(!app.config.focus.enabled)
                 Toggle("Focus on click instead of hover", isOn: $app.config.focus.clickToFocus)
                     .disabled(!app.config.focus.enabled)
             } header: {
                 Text("Behaviour")
             } footer: {
-                Text("macOS requires activating the app to focus a window. Raise additionally orders all of the app's windows and puts this one on top.")
+                Text("macOS only supports raising a window, not focusing it silently. Bringing one window forward activates its app.")
             }
 
             Section {
