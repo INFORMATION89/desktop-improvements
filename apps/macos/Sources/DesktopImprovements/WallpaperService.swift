@@ -52,9 +52,12 @@ final class WallpaperService: ObservableObject {
     /// Slot + rotation tick of the last automatic choice. Manual picks are not
     /// overridden until this key actually changes.
     private var lastAutomaticKey: String?
+    /// Last hand-picked picture per light/dark slot, kept across launches.
+    private var manualChoices: [String: String] = [:]
 
     private static let historyKey = "wallpaper.history"
     private static let automaticKeyDefaultsKey = "wallpaper.automaticKey"
+    private static let manualKey = "wallpaper.manualChoices"
     private static let imageExtensions: Set<String> = [
         "png", "jpg", "jpeg", "heic", "heif", "tif", "tiff", "gif", "bmp",
     ]
@@ -64,6 +67,9 @@ final class WallpaperService: ObservableObject {
         lastAutomaticKey = UserDefaults.standard.string(
             forKey: Self.automaticKeyDefaultsKey
         )
+        manualChoices = UserDefaults.standard.dictionary(
+            forKey: Self.manualKey
+        ) as? [String: String] ?? [:]
         lastImage = NSScreen.screens.first.flatMap {
             NSWorkspace.shared.desktopImageURL(for: $0)?.path
         }
@@ -144,7 +150,7 @@ final class WallpaperService: ObservableObject {
     /// Re-apply the previous picture from the history.
     func previousWallpaper() {
         guard history.count > 1 else { return }
-        setWallpaper(history[1])
+        setWallpaper(history[1], remember: true)
         updateNext(at: UInt64(Date().timeIntervalSince1970 / 60))
     }
 
@@ -185,6 +191,14 @@ final class WallpaperService: ObservableObject {
         guard let choice = choose(at: epochMinutes) else { return }
         lastSlot = choice.slot
 
+        // With rotation off, keep the picture the person picked for this slot.
+        var chosenPath = choice.path
+        if settings.rotateMinutes == 0,
+           let manual = manualChoices[choice.slot],
+           files(for: choice.slot).contains(manual) {
+            chosenPath = manual
+        }
+
         let tick = settings.rotateMinutes > 0
             ? epochMinutes / UInt64(settings.rotateMinutes)
             : 0
@@ -209,8 +223,8 @@ final class WallpaperService: ObservableObject {
         lastAutomaticKey = automaticKey
         UserDefaults.standard.set(automaticKey, forKey: Self.automaticKeyDefaultsKey)
 
-        if force || choice.path != lastImage {
-            setWallpaper(choice.path)
+        if force || chosenPath != lastImage {
+            setWallpaper(chosenPath)
         }
         canChooseAnother = files(for: choice.slot).count > 1
         updateNext(at: epochMinutes)
@@ -229,14 +243,14 @@ final class WallpaperService: ObservableObject {
         }
 
         lastSlot = current.slot
-        setWallpaper(pick)
+        setWallpaper(pick, remember: true)
         canChooseAnother = files.count > 1
         updateNext(at: epochMinutes)
     }
 
     /// Apply one specific image, for example from the history carousel.
     func select(path: String) {
-        setWallpaper(path)
+        setWallpaper(path, remember: true)
         canChooseAnother = files(for: lastSlot ?? "").count > 1
         let epochMinutes = UInt64(Date().timeIntervalSince1970 / 60)
         updateNext(at: epochMinutes)
@@ -542,7 +556,7 @@ final class WallpaperService: ObservableObject {
         }
     }
 
-    private func setWallpaper(_ path: String) {
+    private func setWallpaper(_ path: String, remember: Bool = false) {
         guard FileManager.default.fileExists(atPath: path) else {
             lastError = "The wallpaper file no longer exists."
             return
@@ -557,6 +571,10 @@ final class WallpaperService: ObservableObject {
             history.removeLast(history.count - 3)
         }
         UserDefaults.standard.set(history, forKey: Self.historyKey)
+        if remember, let lastSlot {
+            manualChoices[lastSlot] = path
+            UserDefaults.standard.set(manualChoices, forKey: Self.manualKey)
+        }
         scheduleWrite(path)
     }
 
