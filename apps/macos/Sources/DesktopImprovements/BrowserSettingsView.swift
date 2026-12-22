@@ -27,7 +27,7 @@ struct BrowserSettingsView: View {
     }
 
     var body: some View {
-        List {
+        Form {
             Section {
                 Toggle("Enable browser routing", isOn: $app.config.browser.enabled)
                 Picker(
@@ -224,7 +224,7 @@ struct BrowserSettingsView: View {
                 }
             }
         }
-        .listStyle(.inset)
+        .formStyle(.grouped)
     }
 
     private func browserRow(_ browser: InstalledBrowser) -> some View {
