@@ -508,6 +508,36 @@ final class FocusService: ObservableObject {
 
     // MARK: - Activation
 
+    /// Read-only diagnostic: which apps accept an AX focus request?
+    func probeCapabilities() {
+        for application in NSWorkspace.shared.runningApplications
+        where application.activationPolicy == .regular {
+            let element = appElement(pid: application.processIdentifier)
+            var appSettable = DarwinBoolean(false)
+            let appError = AXUIElementIsAttributeSettable(
+                element,
+                kAXFocusedWindowAttribute as CFString,
+                &appSettable
+            )
+            let list = windows(of: application.processIdentifier, refresh: true)
+            for window in list.prefix(3) {
+                var settable = DarwinBoolean(false)
+                let error = AXUIElementIsAttributeSettable(
+                    window,
+                    kAXFocusedAttribute as CFString,
+                    &settable
+                )
+                let frame = axFrame(of: window)?.debugDescription ?? "no-frame"
+                var actions: CFArray?
+                let actionError = AXUIElementCopyActionNames(window, &actions)
+                let names = (actions as? [String])?.joined(separator: ",") ?? ""
+                Diagnostics.log(
+                    "axprobe \(application.bundleIdentifier ?? "?") appErr=\(appError.rawValue) appSet=\(appSettable.boolValue) winErr=\(error.rawValue) winSet=\(settable.boolValue) actions=\(actionError.rawValue):\(names) frame=\(frame)"
+                )
+            }
+        }
+    }
+
     @discardableResult
     private func activate(_ window: HoverWindow) -> Bool {
         // Do not pull focus out of a full-screen app (video, presentation).

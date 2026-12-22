@@ -14,6 +14,11 @@ struct DesktopImprovementsApp: App {
                 SettingsWindowController.shared.show(app: state)
             }
         }
+        if CommandLine.arguments.contains("--ax-probe") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                state.focus.probeCapabilities()
+            }
+        }
         if CommandLine.arguments.contains("--picker"),
            let url = URL(string: "https://google.com") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
