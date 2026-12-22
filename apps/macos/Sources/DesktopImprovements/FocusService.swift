@@ -632,15 +632,32 @@ final class FocusService: ObservableObject {
     }
 
     private func windowElement(app: AXUIElement, matching window: HoverWindow) -> AXUIElement? {
-        // The CGWindowID is exact; title matching is only a fallback.
+        // The CGWindowID is exact; title and frame are fallbacks.
         let list = windows(of: window.pid, refresh: true)
         if let match = list.first(where: { axWindowID(of: $0) == window.windowId }) {
+            Diagnostics.log("window.match \(window.bundleId) strategy=id")
             return match
         }
         if !window.title.isEmpty,
            let match = list.first(where: { title(of: $0) == window.title }) {
+            Diagnostics.log("window.match \(window.bundleId) strategy=title")
             return match
         }
+        if let target = lastHitFrame {
+            let ranked = list.compactMap { element -> (AXUIElement, CGFloat)? in
+                guard let frame = axFrame(of: element) else { return nil }
+                let delta = abs(frame.minX - target.minX)
+                    + abs(frame.minY - target.minY)
+                    + abs(frame.width - target.width)
+                    + abs(frame.height - target.height)
+                return (element, delta)
+            }
+            if let best = ranked.min(by: { $0.1 < $1.1 }), best.1 <= Metrics.windowMatchTolerance {
+                Diagnostics.log("window.match \(window.bundleId) strategy=frame delta=\(Int(best.1))")
+                return best.0
+            }
+        }
+        Diagnostics.log("window.match \(window.bundleId) strategy=first")
         return list.first
     }
 

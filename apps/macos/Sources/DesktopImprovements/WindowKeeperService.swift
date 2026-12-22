@@ -378,25 +378,7 @@ final class WindowKeeperService: ObservableObject {
     }
 
     private func frame(of window: AXUIElement) -> CGRect? {
-        var positionValue: CFTypeRef?
-        var sizeValue: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(
-            window, kAXPositionAttribute as CFString, &positionValue
-        ) == .success,
-            AXUIElementCopyAttributeValue(
-                window, kAXSizeAttribute as CFString, &sizeValue
-            ) == .success,
-            let positionValue, let sizeValue
-        else { return nil }
-
-        var point = CGPoint.zero
-        var size = CGSize.zero
-        guard let position = axValue(positionValue),
-              let sizeAX = axValue(sizeValue),
-              AXValueGetValue(position, .cgPoint, &point),
-              AXValueGetValue(sizeAX, .cgSize, &size)
-        else { return nil }
-        return CGRect(origin: point, size: size)
+        axFrame(of: window)
     }
 
     private func apply(_ frame: CGRect, to window: AXUIElement) {

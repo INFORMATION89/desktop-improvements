@@ -35,6 +35,29 @@ func axValue(_ value: CFTypeRef) -> AXValue? {
     return unsafeBitCast(value, to: AXValue.self)
 }
 
+/// Position and size of an AX element, in AX (top-left) coordinates.
+func axFrame(of element: AXUIElement) -> CGRect? {
+    var positionValue: CFTypeRef?
+    var sizeValue: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(
+        element, kAXPositionAttribute as CFString, &positionValue
+    ) == .success,
+        AXUIElementCopyAttributeValue(
+            element, kAXSizeAttribute as CFString, &sizeValue
+        ) == .success,
+        let positionValue, let sizeValue,
+        let position = axValue(positionValue),
+        let sizeAX = axValue(sizeValue)
+    else { return nil }
+
+    var point = CGPoint.zero
+    var size = CGSize.zero
+    guard AXValueGetValue(position, .cgPoint, &point),
+          AXValueGetValue(sizeAX, .cgSize, &size)
+    else { return nil }
+    return CGRect(origin: point, size: size)
+}
+
 /// The focused (or main) window of an app element.
 func axFocusedWindow(of app: AXUIElement) -> AXUIElement? {
     for attribute in [kAXFocusedWindowAttribute, kAXMainWindowAttribute] {
