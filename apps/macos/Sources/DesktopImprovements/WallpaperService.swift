@@ -205,8 +205,8 @@ final class WallpaperService: ObservableObject {
                     chosenPath = saved
                 } else {
                     let candidates = folderFiles.filter { $0 != lastImage }
-                    chosenPath = (candidates.isEmpty ? folderFiles).randomElement()
-                        ?? choice.path
+                    chosenPath = (candidates.isEmpty ? folderFiles : candidates)
+                        .randomElement() ?? choice.path
                     manualChoices[choice.slot] = chosenPath
                     UserDefaults.standard.set(manualChoices, forKey: Self.manualKey)
                 }
