@@ -9,30 +9,25 @@ struct GeneralSettingsView: View {
         string: "https://github.com/INFORMATION89/desktop-improvements"
     )
 
-    private func statusText(_ text: String, ok: Bool) -> some View {
-        Text(text)
-            .foregroundStyle(ok ? Color.green : Color.orange)
-    }
-
     var body: some View {
         Form {
             Section("Permissions") {
                 LabeledContent("Engine") {
-                    statusText(
-                        app.focus.running ? "Running" : "Stopped",
-                        ok: app.focus.running
+                    StatusBadge(
+                        text: app.focus.running ? "Running" : "Stopped",
+                        kind: app.focus.running ? .ok : .warning
                     )
                 }
                 LabeledContent("Accessibility") {
-                    statusText(
-                        app.focus.trusted ? "Granted" : "Not granted",
-                        ok: app.focus.trusted
+                    StatusBadge(
+                        text: app.focus.trusted ? "Granted" : "Not granted",
+                        kind: app.focus.trusted ? .ok : .warning
                     )
                 }
                 LabeledContent("Input Monitoring") {
-                    statusText(
-                        app.focus.inputMonitoring ? "Granted" : "Not granted",
-                        ok: app.focus.inputMonitoring
+                    StatusBadge(
+                        text: app.focus.inputMonitoring ? "Granted" : "Not granted",
+                        kind: app.focus.inputMonitoring ? .ok : .warning
                     )
                 }
                 LabeledContent("Activations") {
