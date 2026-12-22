@@ -48,6 +48,8 @@ final class WindowKeeperService: ObservableObject {
     private var animationTimer: DispatchSourceTimer?
     private var mouseUpMonitor: Any?
     private var suppressCorrectionsUntil: UInt64 = 0
+    private var lastPointerLocation: NSPoint?
+    private var idlePolls = 0
     private let startedAt = DispatchTime.now().uptimeNanoseconds
     private let mainDisplayHeight = CGDisplayBounds(CGMainDisplayID()).height
 
@@ -172,6 +174,20 @@ final class WindowKeeperService: ObservableObject {
         guard NSEvent.pressedMouseButtons & 0x1 == 0 else { return }
         // Give another window manager (Loop, Raycast) time to finish.
         guard nowMs() >= suppressCorrectionsUntil else { return }
+
+        // AX calls are the main idle cost. Stop polling once the pointer has
+        // been still long enough that there is nothing to correct.
+        let location = NSEvent.mouseLocation
+        if location == lastPointerLocation {
+            idlePolls += 1
+        } else {
+            lastPointerLocation = location
+            idlePolls = 0
+        }
+        if idlePolls * Metrics.keeperPollMs >= Metrics.keeperIdleThresholdMs {
+            return
+        }
+
         guard let app = NSWorkspace.shared.frontmostApplication,
               app.processIdentifier != ProcessInfo.processInfo.processIdentifier
         else { return }

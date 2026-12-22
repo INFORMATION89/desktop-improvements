@@ -13,21 +13,28 @@ enum Diagnostics {
             .appendingPathComponent("diagnostics.log")
     }()
 
+    private static let queue = DispatchQueue(
+        label: "dev.desktopimprovements.diagnostics",
+        qos: .utility
+    )
+
     static func log(_ message: String) {
         let timestamp = ISO8601DateFormatter().string(from: Date())
-        guard let data = "\(timestamp) \(message)\n".data(using: .utf8) else { return }
-
-        let manager = FileManager.default
-        try? manager.createDirectory(
-            at: logURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
-        if let handle = try? FileHandle(forWritingTo: logURL) {
-            defer { try? handle.close() }
-            _ = try? handle.seekToEnd()
-            try? handle.write(contentsOf: data)
-        } else {
-            try? data.write(to: logURL)
+        let line = "\(timestamp) \(message)\n"
+        queue.async {
+            guard let data = line.data(using: .utf8) else { return }
+            let manager = FileManager.default
+            try? manager.createDirectory(
+                at: logURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            if let handle = try? FileHandle(forWritingTo: logURL) {
+                defer { try? handle.close() }
+                _ = try? handle.seekToEnd()
+                try? handle.write(contentsOf: data)
+            } else {
+                try? data.write(to: logURL)
+            }
         }
     }
 }
