@@ -56,6 +56,7 @@ final class FocusService: ObservableObject {
     private var controlHeld = false
     private var spaceSuppressed = false
     private var lastLoggedHit: UInt32?
+    private let mainDisplaySize = CGDisplayBounds(CGMainDisplayID()).size
 
     init() {
         state = di_focus_new(nil)
@@ -417,9 +418,17 @@ final class FocusService: ObservableObject {
                 if owner == "Window Server" || owner == "Dock" {
                     continue
                 }
-                // A menu, popover or HUD sits above normal windows. Focusing
-                // the window behind it would dismiss it.
-                return nil
+
+                // Only a popup-sized window owned by the frontmost app is a
+                // menu or popover. Full-screen overlays must not block focus.
+                let pid = info[kCGWindowOwnerPID as String] as? Int32 ?? 0
+                let frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
+                let coversScreen = rect.width >= mainDisplaySize.width * 0.95
+                    && rect.height >= mainDisplaySize.height * 0.95
+                if pid == frontPID && !coversScreen {
+                    return nil
+                }
+                continue
             }
             if layer < 0 {
                 continue
