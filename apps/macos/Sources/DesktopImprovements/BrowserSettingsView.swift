@@ -1,11 +1,10 @@
 import AppKit
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct BrowserSettingsView: View {
     @EnvironmentObject private var app: AppState
     @State private var testURL = "https://github.com"
-    @State private var draggedBrowser: InstalledBrowser?
+    @State private var dropTargetID: String?
 
     private var matchedTarget: BrowserTarget? {
         guard let url = URL(string: testURL) else { return nil }
@@ -66,23 +65,29 @@ struct BrowserSettingsView: View {
             Section {
                 ForEach(app.browser.visibleBrowsers) { browser in
                     browserRow(browser)
-                        .onDrop(
-                            of: [.text],
-                            delegate: BrowserDropDelegate(
-                                target: browser,
-                                dragged: $draggedBrowser,
-                                move: { source, target in
-                                    // No spring: an overshoot makes the
-                                    // rows (and their icons) bounce as they
-                                    // settle into place.
-                                    withAnimation(
-                                        .easeOut(duration: Metrics.rowReorderSeconds)
-                                    ) {
-                                        app.browser.move(source, to: target)
-                                    }
-                                }
-                            )
+                        .background(
+                            dropTargetID == browser.bundleID
+                                ? Color.accentColor.opacity(Metrics.dropTargetOpacity)
+                                : Color.clear
                         )
+                        .dropDestination(for: String.self) { items, _ in
+                            guard let bundleID = items.first,
+                                  let source = app.browser.browsers.first(
+                                      where: { $0.bundleID == bundleID }
+                                  ) else { return false }
+                            withAnimation(
+                                .easeOut(duration: Metrics.rowReorderSeconds)
+                            ) {
+                                app.browser.move(source, to: browser)
+                            }
+                            return true
+                        } isTargeted: { targeted in
+                            if targeted {
+                                dropTargetID = browser.bundleID
+                            } else if dropTargetID == browser.bundleID {
+                                dropTargetID = nil
+                            }
+                        }
                         .contextMenu {
                             Button("Move Up") { move(browser, by: -1) }
                                 .disabled(!canMove(browser, by: -1))
@@ -306,20 +311,31 @@ struct BrowserSettingsView: View {
         if reorderable {
             leadingBase(browser, showsHandle: true)
                 .contentShape(Rectangle())
-                .onDrag {
-                    draggedBrowser = browser
-                    return NSItemProvider(object: browser.bundleID as NSString)
-                } preview: {
-                    // The drag image is anchored to the source view instead of
-                    // the cursor, so it lands on top of the row as a doubled
-                    // entry. The live reordering is the feedback; drawing no
-                    // image prevents the duplicate.
-                    Color.clear
-                        .frame(width: 1, height: 1)
+                .draggable(browser.bundleID) {
+                    dragPreview(browser)
                 }
         } else {
             leadingBase(browser, showsHandle: false)
         }
+    }
+
+    /// Lifted row shown under the cursor while dragging.
+    private func dragPreview(_ browser: InstalledBrowser) -> some View {
+        HStack(spacing: Metrics.spacingS) {
+            if let icon = icon(for: browser) {
+                Image(nsImage: icon)
+                    .resizable()
+                    .frame(width: Metrics.appIconSize, height: Metrics.appIconSize)
+            }
+            Text(browser.name)
+        }
+        .padding(.horizontal, Metrics.spacingM)
+        .padding(.vertical, Metrics.spacingS)
+        .background(
+            .regularMaterial,
+            in: RoundedRectangle(cornerRadius: Metrics.pickerRowCorner)
+        )
+        .fixedSize()
     }
 
     private func leadingBase(
@@ -350,22 +366,3 @@ struct BrowserSettingsView: View {
     }
 }
 
-private struct BrowserDropDelegate: DropDelegate {
-    let target: InstalledBrowser
-    @Binding var dragged: InstalledBrowser?
-    let move: (InstalledBrowser, InstalledBrowser) -> Void
-
-    func dropEntered(info: DropInfo) {
-        guard let dragged, dragged != target else { return }
-        move(dragged, target)
-    }
-
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: .move)
-    }
-
-    func performDrop(info: DropInfo) -> Bool {
-        dragged = nil
-        return true
-    }
-}

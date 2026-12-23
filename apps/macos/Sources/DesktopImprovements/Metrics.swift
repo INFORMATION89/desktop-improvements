@@ -36,6 +36,7 @@ enum Metrics {
     static let pickerFadeInSeconds: Double = 0.18
     static let pickerFadeOutSeconds: Double = 0.15
     static let rowReorderSeconds: Double = 0.18
+    static let dropTargetOpacity: Double = 0.12
 
     // Focus engine
     static let axMessagingTimeout: Float = 0.25
