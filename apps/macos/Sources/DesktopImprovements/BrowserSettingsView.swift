@@ -66,11 +66,6 @@ struct BrowserSettingsView: View {
             Section {
                 ForEach(app.browser.visibleBrowsers) { browser in
                     browserRow(browser)
-                        .contentShape(Rectangle())
-                        .onDrag {
-                            draggedBrowser = browser
-                            return NSItemProvider(object: browser.bundleID as NSString)
-                        }
                         .onDrop(
                             of: [.text],
                             delegate: BrowserDropDelegate(
@@ -273,24 +268,7 @@ struct BrowserSettingsView: View {
         reorderable: Bool = true
     ) -> some View {
         HStack(spacing: Metrics.spacingS) {
-            if reorderable {
-                Image(systemName: "line.3.horizontal")
-                    .foregroundStyle(.tertiary)
-                    .frame(width: Metrics.appIconSize, height: Metrics.appIconSize)
-                    .help("Drag to reorder")
-                    .accessibilityHidden(true)
-            } else {
-                // Same width so hidden rows keep the icon aligned.
-                Color.clear
-                    .frame(width: Metrics.appIconSize, height: Metrics.appIconSize)
-            }
-
-            if let icon = icon(for: browser) {
-                Image(nsImage: icon)
-                    .resizable()
-                    .frame(width: Metrics.appIconSize, height: Metrics.appIconSize)
-            }
-            Text(browser.name)
+            leadingContent(browser, reorderable: reorderable)
 
             Spacer()
 
@@ -310,6 +288,52 @@ struct BrowserSettingsView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Show or hide \(browser.name)")
+        }
+    }
+
+    /// Handle, icon and name. Dragging starts here, not on the whole row:
+    /// the drag image is anchored to the centre of the source view.
+    @ViewBuilder
+    private func leadingContent(
+        _ browser: InstalledBrowser,
+        reorderable: Bool
+    ) -> some View {
+        if reorderable {
+            leadingBase(browser, showsHandle: true)
+                .contentShape(Rectangle())
+                .onDrag {
+                    draggedBrowser = browser
+                    return NSItemProvider(object: browser.bundleID as NSString)
+                }
+        } else {
+            leadingBase(browser, showsHandle: false)
+        }
+    }
+
+    private func leadingBase(
+        _ browser: InstalledBrowser,
+        showsHandle: Bool
+    ) -> some View {
+        HStack(spacing: Metrics.spacingS) {
+            if showsHandle {
+                Image(systemName: "line.3.horizontal")
+                    .foregroundStyle(.tertiary)
+                    .frame(width: Metrics.appIconSize, height: Metrics.appIconSize)
+                    .help("Drag to reorder")
+                    .accessibilityHidden(true)
+            } else {
+                // Same width so hidden rows keep the icon aligned.
+                Color.clear
+                    .frame(width: Metrics.appIconSize, height: Metrics.appIconSize)
+            }
+
+            if let icon = icon(for: browser) {
+                Image(nsImage: icon)
+                    .resizable()
+                    .frame(width: Metrics.appIconSize, height: Metrics.appIconSize)
+            }
+
+            Text(browser.name)
         }
     }
 }
