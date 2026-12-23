@@ -67,10 +67,11 @@ struct BrowserSettingsView: View {
                 ForEach(app.browser.visibleBrowsers) { browser in
                     browserRow(browser)
                         .contentShape(Rectangle())
-                        .opacity(draggedBrowser == browser ? Metrics.draggingOpacity : 1)
                         .onDrag {
                             draggedBrowser = browser
                             return NSItemProvider(object: browser.bundleID as NSString)
+                        } preview: {
+                            dragPreview(browser)
                         }
                         .onDrop(
                             of: [.text],
@@ -267,6 +268,24 @@ struct BrowserSettingsView: View {
                 toOffset: offset > 0 ? index + 2 : index - 1
             )
         }
+    }
+
+    /// Lifted row shown under the cursor while dragging.
+    private func dragPreview(_ browser: InstalledBrowser) -> some View {
+        HStack(spacing: Metrics.spacingS) {
+            if let icon = icon(for: browser) {
+                Image(nsImage: icon)
+                    .resizable()
+                    .frame(width: Metrics.appIconSize, height: Metrics.appIconSize)
+            }
+            Text(browser.name)
+        }
+        .padding(.horizontal, Metrics.spacingM)
+        .padding(.vertical, Metrics.spacingS)
+        .background(
+            .regularMaterial,
+            in: RoundedRectangle(cornerRadius: Metrics.pickerRowCorner)
+        )
     }
 
     private func browserRow(
