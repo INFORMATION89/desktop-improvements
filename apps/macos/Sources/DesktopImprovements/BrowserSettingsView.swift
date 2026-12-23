@@ -304,6 +304,13 @@ struct BrowserSettingsView: View {
                 .onDrag {
                     draggedBrowser = browser
                     return NSItemProvider(object: browser.bundleID as NSString)
+                } preview: {
+                    // The drag image is anchored to the source view instead of
+                    // the cursor, so it lands on top of the row as a doubled
+                    // entry. The live reordering is the feedback; drawing no
+                    // image prevents the duplicate.
+                    Color.clear
+                        .frame(width: 1, height: 1)
                 }
         } else {
             leadingBase(browser, showsHandle: false)
