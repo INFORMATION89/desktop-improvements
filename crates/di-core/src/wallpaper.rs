@@ -21,6 +21,13 @@ pub struct WallpaperChoice {
     pub next_rotation_minutes: u64,
 }
 
+/// One step of a folder shuffle bag: the picture to show and what is left.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BagStep {
+    pub path: String,
+    pub bag: Vec<String>,
+}
+
 const MINUTES_PER_DAY: u32 = 24 * 60;
 
 /// Is `now` between the day start and the night start? Handles windows that
@@ -126,6 +133,59 @@ pub fn choose(
         index,
         next_rotation_minutes: config.rotate_minutes as u64,
     })
+}
+
+/// Advance a shuffle bag for one folder.
+///
+/// A bag is a shuffled queue of the folder's files, so every file is shown
+/// once before any repeats. `files` is the current folder contents, `bag` the
+/// remaining queue from an earlier call and `last` the picture shown most
+/// recently. Entries that disappeared are dropped, the queue is refilled when
+/// it runs out, and neither a refill nor a pop starts with `last`.
+pub fn next_in_bag(
+    files: &[String],
+    bag: &[String],
+    last: Option<&str>,
+    seed: u64,
+) -> Option<BagStep> {
+    if files.is_empty() {
+        return None;
+    }
+
+    let mut queue: Vec<String> = bag
+        .iter()
+        .filter(|entry| files.contains(entry))
+        .cloned()
+        .collect();
+
+    // Refill an empty queue, or one that only holds the picture on screen.
+    if queue.is_empty() || (queue.len() == 1 && last == queue.first().map(String::as_str)) {
+        queue = files.to_vec();
+        shuffle(&mut queue, seed);
+    }
+
+    // A hand-picked picture can still be waiting in the queue.
+    if queue.len() > 1 && last == queue.first().map(String::as_str) {
+        let last_index = queue.len() - 1;
+        queue.swap(0, last_index);
+    }
+
+    let path = queue.remove(0);
+    Some(BagStep { path, bag: queue })
+}
+
+/// Deterministic Fisher-Yates shuffle driven by SplitMix64.
+fn shuffle(items: &mut [String], seed: u64) {
+    let mut state = seed;
+    for index in (1..items.len()).rev() {
+        state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut mixed = state;
+        mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        mixed ^= mixed >> 31;
+        let pick = (mixed as usize) % (index + 1);
+        items.swap(index, pick);
+    }
 }
 
 /// Sunrise and sunset in minutes after local midnight.
@@ -282,6 +342,61 @@ mod tests {
         let dark = files(&["night.png"]);
         let choice = choose(&config, 0, 0, false, &[], &dark, 0).expect("fallback");
         assert_eq!(choice.path, "night.png");
+    }
+
+    #[test]
+    fn bag_shows_every_file_once_per_cycle() {
+        let all = files(&["a.png", "b.png", "c.png", "d.png", "e.png"]);
+        let mut bag = Vec::new();
+        let mut shown = Vec::new();
+        for _ in 0..all.len() {
+            let step = next_in_bag(&all, &bag, shown.last().map(String::as_str), 11).expect("step");
+            shown.push(step.path);
+            bag = step.bag;
+        }
+
+        let mut sorted = shown.clone();
+        sorted.sort();
+        assert_eq!(sorted, all);
+        assert!(bag.is_empty());
+    }
+
+    #[test]
+    fn bag_never_repeats_back_to_back() {
+        let all = files(&["a.png", "b.png", "c.png"]);
+        let mut bag = Vec::new();
+        let mut last: Option<String> = None;
+        let mut shown = Vec::new();
+        for _ in 0..12 {
+            let step = next_in_bag(&all, &bag, last.as_deref(), 5).expect("step");
+            assert_ne!(Some(step.path.as_str()), last.as_deref());
+            last = Some(step.path.clone());
+            shown.push(step.path);
+            bag = step.bag;
+        }
+        assert_eq!(shown.len(), 12);
+    }
+
+    #[test]
+    fn bag_drops_files_that_disappeared() {
+        let bag = files(&["b.png", "gone.png"]);
+        let all = files(&["a.png", "b.png"]);
+        let step = next_in_bag(&all, &bag, None, 3).expect("step");
+        assert_eq!(step.path, "b.png");
+        assert!(step.bag.is_empty() || !step.bag.contains(&"gone.png".to_string()));
+    }
+
+    #[test]
+    fn bag_with_no_files_is_none() {
+        assert_eq!(next_in_bag(&[], &[], None, 1), None);
+    }
+
+    #[test]
+    fn bag_with_one_file_keeps_returning_it() {
+        let all = files(&["only.png"]);
+        let step = next_in_bag(&all, &[], Some("only.png"), 2).expect("step");
+        assert_eq!(step.path, "only.png");
+        assert!(step.bag.is_empty());
     }
 
     #[test]

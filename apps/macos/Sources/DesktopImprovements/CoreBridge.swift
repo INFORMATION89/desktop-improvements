@@ -38,6 +38,11 @@ struct SolarTimes: Decodable {
     let sunset: Int
 }
 
+struct BagStep: Decodable {
+    let path: String
+    let bag: [String]
+}
+
 enum Core {
     static let encoder: JSONEncoder = {
         let encoder = JSONEncoder()
@@ -133,6 +138,31 @@ enum Core {
         )
         guard raw != "null", let data = raw.data(using: .utf8) else { return nil }
         return try? decoder.decode(SolarTimes.self, from: data)
+    }
+
+    static func bagNext(
+        files: [String],
+        bag: [String],
+        last: String?,
+        seed: UInt64
+    ) -> BagStep? {
+        guard let filesData = try? encoder.encode(files),
+              let bagData = try? encoder.encode(bag),
+              let filesJSON = String(data: filesData, encoding: .utf8),
+              let bagJSON = String(data: bagData, encoding: .utf8)
+        else { return nil }
+
+        let raw = filesJSON.withCString { filesPointer in
+            bagJSON.withCString { bagPointer in
+                withOptionalCString(last) { lastPointer in
+                    takeString(
+                        di_wallpaper_bag_next(filesPointer, bagPointer, lastPointer, seed)
+                    )
+                }
+            }
+        }
+        guard raw != "null", let data = raw.data(using: .utf8) else { return nil }
+        return try? decoder.decode(BagStep.self, from: data)
     }
 
     private static func decodeConfig(_ text: String) -> AppConfig? {

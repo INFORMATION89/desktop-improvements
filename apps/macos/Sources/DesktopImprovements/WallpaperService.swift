@@ -54,10 +54,14 @@ final class WallpaperService: ObservableObject {
     private var lastAutomaticKey: String?
     /// Last hand-picked picture per light/dark slot, kept across launches.
     private var manualChoices: [String: String] = [:]
+    /// Remaining shuffle bag per slot, kept across launches so rotation shows
+    /// every picture once before repeating.
+    private var bags: [String: [String]] = [:]
 
     private static let historyKey = "wallpaper.history"
     private static let automaticKeyDefaultsKey = "wallpaper.automaticKey"
     private static let manualKey = "wallpaper.manualChoices"
+    private static let bagKey = "wallpaper.bag"
     private static let imageExtensions: Set<String> = [
         "png", "jpg", "jpeg", "heic", "heif", "tif", "tiff", "gif", "bmp",
     ]
@@ -70,6 +74,9 @@ final class WallpaperService: ObservableObject {
         manualChoices = UserDefaults.standard.dictionary(
             forKey: Self.manualKey
         ) as? [String: String] ?? [:]
+        bags = UserDefaults.standard.dictionary(
+            forKey: Self.bagKey
+        ) as? [String: [String]] ?? [:]
         lastImage = NSScreen.screens.first.flatMap {
             NSWorkspace.shared.desktopImageURL(for: $0)?.path
         }
@@ -231,13 +238,24 @@ final class WallpaperService: ObservableObject {
         }
 
         // Nothing due: keep whatever the person chose by hand.
-        if !force && automaticKey == lastAutomaticKey {
+        let due = automaticKey != lastAutomaticKey
+        if !force && !due {
             canChooseAnother = files(for: choice.slot).count > 1
             updateNext(at: epochMinutes)
             return
         }
         lastAutomaticKey = automaticKey
         UserDefaults.standard.set(automaticKey, forKey: Self.automaticKeyDefaultsKey)
+
+        // Rotation walks a shuffle bag instead of re-rolling at random, so a
+        // picture cannot win twice until every other one has been shown.
+        if settings.rotateMinutes > 0 {
+            if due {
+                chosenPath = nextFromBag(slot: choice.slot, tick: tick) ?? choice.path
+            } else {
+                chosenPath = lastImage ?? choice.path
+            }
+        }
 
         if force || chosenPath != lastImage {
             setWallpaper(chosenPath)
@@ -246,15 +264,32 @@ final class WallpaperService: ObservableObject {
         updateNext(at: epochMinutes)
     }
 
-    /// Apply another picture from the currently active folder at random.
+    /// Pop the next picture from a slot's shuffle bag and remember the rest.
+    /// The bag is refilled (and reshuffled) by the core when it runs out.
+    private func nextFromBag(slot: String, tick: UInt64) -> String? {
+        guard let step = Core.bagNext(
+            files: files(for: slot),
+            bag: bags[slot] ?? [],
+            last: lastImage,
+            seed: rotationSeed &+ tick
+        ) else { return nil }
+        bags[slot] = step.bag
+        UserDefaults.standard.set(bags, forKey: Self.bagKey)
+        return step.path
+    }
+
+    /// Apply another picture from the currently active folder.
     func chooseRandom() {
         let epochMinutes = UInt64(Date().timeIntervalSince1970 / 60)
         // Ask the core which slot is active right now instead of trusting a
         // cached one: the mode may have changed while nothing was applied.
         guard let current = choose(at: epochMinutes) else { return }
         let files = files(for: current.slot)
-        let candidates = files.filter { $0 != lastImage }
-        guard let pick = (candidates.isEmpty ? files : candidates).randomElement() else {
+        let tick = settings.rotateMinutes > 0
+            ? epochMinutes / UInt64(settings.rotateMinutes)
+            : epochMinutes
+        guard let pick = nextFromBag(slot: current.slot, tick: tick)
+            ?? files.randomElement() else {
             return
         }
 
@@ -356,16 +391,22 @@ final class WallpaperService: ObservableObject {
     }
 
     private func updateNext(at epochMinutes: UInt64) {
-        guard settings.rotateMinutes > 0 else {
+        guard settings.rotateMinutes > 0, let slot = lastSlot else {
             nextImage = nil
             return
         }
-        let future = epochMinutes + UInt64(settings.rotateMinutes)
-        guard let choice = choose(at: future), choice.path != lastImage else {
+        let tick = epochMinutes / UInt64(settings.rotateMinutes)
+        // Peek at the bag without consuming it: a copy is discarded below.
+        guard let step = Core.bagNext(
+            files: files(for: slot),
+            bag: bags[slot] ?? [],
+            last: lastImage,
+            seed: rotationSeed &+ tick
+        ), step.path != lastImage else {
             nextImage = nil
             return
         }
-        nextImage = choice.path
+        nextImage = step.path
     }
 
     private func reapplyCurrent() {

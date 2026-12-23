@@ -435,6 +435,32 @@ pub unsafe extern "C" fn di_wallpaper_filter(
     )
 }
 
+/// Advance the folder shuffle bag. Returns `{"path":…,"bag":[…]}` or `null`.
+/// `last` may be null.
+#[no_mangle]
+/// # Safety
+/// Pointers must be valid for the duration of the call; nullable
+/// arguments are documented in the module header and DICore.h.
+pub unsafe extern "C" fn di_wallpaper_bag_next(
+    files_json: *const c_char,
+    bag_json: *const c_char,
+    last: *const c_char,
+    seed: u64,
+) -> *mut c_char {
+    let files: Vec<String> = input(files_json)
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+    let bag: Vec<String> = input(bag_json)
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+    let last = input(last);
+
+    match di_core::wallpaper::next_in_bag(&files, &bag, last.as_deref(), seed) {
+        Some(step) => output(serde_json::to_string(&step).unwrap_or_else(|_| "null".into())),
+        None => output("null".to_string()),
+    }
+}
+
 /// Returns `{"sunrise":…,"sunset":…}` in minutes after midnight, or `null`.
 #[no_mangle]
 pub extern "C" fn di_solar_times(
