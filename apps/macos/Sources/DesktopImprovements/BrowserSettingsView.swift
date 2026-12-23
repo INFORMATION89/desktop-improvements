@@ -72,7 +72,12 @@ struct BrowserSettingsView: View {
                                 target: browser,
                                 dragged: $draggedBrowser,
                                 move: { source, target in
-                                    withAnimation(.snappy) {
+                                    // No spring: an overshoot makes the
+                                    // rows (and their icons) bounce as they
+                                    // settle into place.
+                                    withAnimation(
+                                        .easeOut(duration: Metrics.rowReorderSeconds)
+                                    ) {
                                         app.browser.move(source, to: target)
                                     }
                                 }

@@ -7,6 +7,8 @@
 //!   actually moves, so the engine sees one window identity instead of doing
 //!   Accessibility queries on every 50 ms tick;
 //! * the same window is never activated twice;
+//! * the active app's own windows are left alone, so a raise cannot dismiss
+//!   its popovers, sheets or menus;
 //! * a short cooldown stops two overlapping windows from ping-ponging focus;
 //! * the shell asks for [`FocusState::next_deadline_ms`] and sleeps exactly
 //!   until the activation is due instead of waking up forever.
@@ -232,6 +234,13 @@ impl FocusState {
         if self.focused.as_ref().map(WindowInfo::key) == Some(window.key()) {
             return true;
         }
+        // The app is already active. Raising another of its windows dismisses
+        // its popovers, sheets and menus (a browser extension panel, for
+        // example), so leave the app alone; its own windows are switched by
+        // clicking.
+        if self.focused.as_ref().map(|focused| focused.pid) == Some(window.pid) {
+            return true;
+        }
         if let Some((key, activated_at)) = self.last_activation {
             if key == window.key() && now_ms.saturating_sub(activated_at) < self.cfg.cooldown_ms {
                 return true;
@@ -305,8 +314,12 @@ mod tests {
     use super::*;
 
     fn window(bundle: &str, id: u32, title: &str) -> WindowInfo {
+        window_of(42, bundle, id, title)
+    }
+
+    fn window_of(pid: i32, bundle: &str, id: u32, title: &str) -> WindowInfo {
         WindowInfo {
-            pid: 42,
+            pid,
             window_id: id,
             bundle_id: bundle.to_string(),
             title: title.to_string(),
@@ -417,8 +430,8 @@ mod tests {
         cfg.require_mouse_stop = false;
         cfg.cooldown_ms = 100;
         let mut state = FocusState::new(cfg);
-        let a = window("a", 1, "A");
-        let b = window("b", 2, "B");
+        let a = window_of(1, "a", 1, "A");
+        let b = window_of(2, "b", 2, "B");
 
         assert!(state
             .on_mouse_move(Point { x: 0.0, y: 0.0 }, 0, Some(&a))
@@ -431,6 +444,28 @@ mod tests {
         assert!(state
             .on_mouse_move(Point { x: 2.0, y: 2.0 }, 120, Some(&a))
             .is_activate());
+    }
+
+    #[test]
+    fn leaves_the_active_apps_own_windows_alone() {
+        let mut cfg = FocusConfig::default();
+        cfg.require_mouse_stop = false;
+        let mut state = FocusState::new(cfg);
+        let main = window_of(42, "com.example.Browser", 1, "Page");
+        let popup = window_of(42, "com.example.Browser", 2, "Popup");
+        state.on_focus_changed(Some(main.clone()));
+
+        // Hovering a popover of the frontmost app must not raise anything.
+        assert_eq!(
+            state.on_mouse_move(Point { x: 0.0, y: 0.0 }, 10, Some(&popup)),
+            FocusAction::None
+        );
+        // Nor may the main window be re-raised over it.
+        assert_eq!(
+            state.on_mouse_move(Point { x: 1.0, y: 1.0 }, 20, Some(&main)),
+            FocusAction::None
+        );
+        assert_eq!(state.activations(), 0);
     }
 
     #[test]
