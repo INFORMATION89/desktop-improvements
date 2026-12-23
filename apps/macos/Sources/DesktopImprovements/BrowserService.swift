@@ -52,6 +52,22 @@ final class BrowserService: ObservableObject {
         UserDefaults.standard.set(preferredOrder, forKey: Self.orderKey)
     }
 
+    /// Drag reordering by identity. Dropping onto a row below the source puts
+    /// the source after it; dropping above puts it before.
+    func move(_ source: InstalledBrowser, to target: InstalledBrowser) {
+        guard source != target,
+              let from = browsers.firstIndex(of: source),
+              let to = browsers.firstIndex(of: target)
+        else { return }
+
+        var ordered = browsers
+        let item = ordered.remove(at: from)
+        ordered.insert(item, at: to)
+        browsers = ordered
+        preferredOrder = ordered.map(\.bundleID)
+        UserDefaults.standard.set(preferredOrder, forKey: Self.orderKey)
+    }
+
     private func sorted(_ list: [InstalledBrowser]) -> [InstalledBrowser] {
         list.sorted { first, second in
             let firstHidden = hiddenBrowserIDs.contains(first.bundleID)

@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct BrowserSettingsView: View {
     @EnvironmentObject private var app: AppState
     @State private var testURL = "https://github.com"
+    @State private var draggedBrowser: InstalledBrowser?
 
     private var matchedTarget: BrowserTarget? {
         guard let url = URL(string: testURL) else { return nil }
@@ -63,15 +64,34 @@ struct BrowserSettingsView: View {
             }
 
             Section {
-                ForEach(
-                    app.browser.browsers.filter {
-                        !app.browser.hiddenBrowserIDs.contains($0.bundleID)
-                    }
-                ) { browser in
+                ForEach(app.browser.visibleBrowsers) { browser in
                     browserRow(browser)
-                }
-                .onMove { source, destination in
-                    app.browser.move(fromOffsets: source, toOffset: destination)
+                        .contentShape(Rectangle())
+                        .opacity(draggedBrowser == browser ? Metrics.draggingOpacity : 1)
+                        .onDrag {
+                            draggedBrowser = browser
+                            return NSItemProvider(object: browser.bundleID as NSString)
+                        }
+                        .onDrop(
+                            of: [.text],
+                            delegate: BrowserDropDelegate(
+                                target: browser,
+                                dragged: $draggedBrowser,
+                                move: { source, target in
+                                    withAnimation(.snappy) {
+                                        app.browser.move(source, to: target)
+                                    }
+                                }
+                            )
+                        )
+                        .contextMenu {
+                            Button("Move Up") { move(browser, by: -1) }
+                                .disabled(!canMove(browser, by: -1))
+                            Button("Move Down") { move(browser, by: 1) }
+                                .disabled(!canMove(browser, by: 1))
+                        }
+                        .accessibilityAction(named: "Move Up") { move(browser, by: -1) }
+                        .accessibilityAction(named: "Move Down") { move(browser, by: 1) }
                 }
 
                 HStack {
@@ -97,7 +117,7 @@ struct BrowserSettingsView: View {
                             app.browser.hiddenBrowserIDs.contains($0.bundleID)
                         }
                     ) { browser in
-                        browserRow(browser)
+                        browserRow(browser, reorderable: false)
                     }
                 } header: {
                     Text("Hidden")
@@ -227,8 +247,45 @@ struct BrowserSettingsView: View {
         .formStyle(.grouped)
     }
 
-    private func browserRow(_ browser: InstalledBrowser) -> some View {
+    /// Move a visible browser one place, for the menu and accessibility
+    /// actions that stand in for dragging.
+    private func canMove(_ browser: InstalledBrowser, by offset: Int) -> Bool {
+        let list = app.browser.visibleBrowsers
+        guard let index = list.firstIndex(of: browser) else { return false }
+        return list.indices.contains(index + offset)
+    }
+
+    private func move(_ browser: InstalledBrowser, by offset: Int) {
+        let list = app.browser.visibleBrowsers
+        guard let index = list.firstIndex(of: browser),
+              list.indices.contains(index + offset) else { return }
+        withAnimation(.snappy) {
+            // Visible browsers are the prefix of the stored order, so the
+            // list index is also the index in `browsers`.
+            app.browser.move(
+                fromOffsets: IndexSet(integer: index),
+                toOffset: offset > 0 ? index + 2 : index - 1
+            )
+        }
+    }
+
+    private func browserRow(
+        _ browser: InstalledBrowser,
+        reorderable: Bool = true
+    ) -> some View {
         HStack(spacing: Metrics.spacingS) {
+            if reorderable {
+                Image(systemName: "line.3.horizontal")
+                    .foregroundStyle(.tertiary)
+                    .frame(width: Metrics.appIconSize, height: Metrics.appIconSize)
+                    .help("Drag to reorder")
+                    .accessibilityHidden(true)
+            } else {
+                // Same width so hidden rows keep the icon aligned.
+                Color.clear
+                    .frame(width: Metrics.appIconSize, height: Metrics.appIconSize)
+            }
+
             if let icon = icon(for: browser) {
                 Image(nsImage: icon)
                     .resizable()
@@ -255,5 +312,25 @@ struct BrowserSettingsView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Show or hide \(browser.name)")
         }
+    }
+}
+
+private struct BrowserDropDelegate: DropDelegate {
+    let target: InstalledBrowser
+    @Binding var dragged: InstalledBrowser?
+    let move: (InstalledBrowser, InstalledBrowser) -> Void
+
+    func dropEntered(info: DropInfo) {
+        guard let dragged, dragged != target else { return }
+        move(dragged, target)
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        dragged = nil
+        return true
     }
 }
