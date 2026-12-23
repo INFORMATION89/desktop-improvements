@@ -26,7 +26,7 @@ enum Metrics {
     static let windowMatchTolerance: CGFloat = 12
     static let pickerWidth: CGFloat = 300
     static let pickerIconSize: CGFloat = 20
-    static let pickerRowCorner: CGFloat = 8
+    static let rowCorner: CGFloat = 8
     static let pickerBadgeCorner: CGFloat = 4
     static let pickerCorner: CGFloat = 12
     static let badgeTintOpacity: Double = 0.15
@@ -36,7 +36,14 @@ enum Metrics {
     static let pickerFadeInSeconds: Double = 0.18
     static let pickerFadeOutSeconds: Double = 0.15
     static let rowReorderSeconds: Double = 0.18
-    static let dropTargetOpacity: Double = 0.12
+    static let dropTargetFillOpacity: Double = 0.16
+    static let dropTargetStrokeOpacity: Double = 0.9
+    static let dropTargetStrokeWidth: CGFloat = 1
+    static let dropTargetFadeSeconds: Double = 0.12
+    /// Grouped `Form` rows pad their content 10 pt above and below. Browser
+    /// rows grow into that padding so the drop area and highlight cover the
+    /// full row.
+    static let formRowVerticalPadding: CGFloat = 10
 
     // Focus engine
     static let axMessagingTimeout: Float = 0.25

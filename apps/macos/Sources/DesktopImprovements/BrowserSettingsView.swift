@@ -65,11 +65,12 @@ struct BrowserSettingsView: View {
             Section {
                 ForEach(app.browser.visibleBrowsers) { browser in
                     browserRow(browser)
-                        .background(
-                            dropTargetID == browser.bundleID
-                                ? Color.accentColor.opacity(Metrics.dropTargetOpacity)
-                                : Color.clear
-                        )
+                        // Grow the row to cover the Form cell, then give the
+                        // extra height back so the row keeps its 36 pt shape.
+                        // The drop area, highlight and menu all use the full
+                        // cell, not just the 16 pt content line.
+                        .padding(.vertical, Metrics.formRowVerticalPadding)
+                        .background { dropHighlight(browser) }
                         .dropDestination(for: String.self) { items, _ in
                             guard let bundleID = items.first,
                                   let source = app.browser.browsers.first(
@@ -80,6 +81,7 @@ struct BrowserSettingsView: View {
                             ) {
                                 app.browser.move(source, to: browser)
                             }
+                            dropTargetID = nil
                             return true
                         } isTargeted: { targeted in
                             if targeted {
@@ -96,6 +98,7 @@ struct BrowserSettingsView: View {
                         }
                         .accessibilityAction(named: "Move Up") { move(browser, by: -1) }
                         .accessibilityAction(named: "Move Down") { move(browser, by: 1) }
+                        .padding(.vertical, -Metrics.formRowVerticalPadding)
                 }
 
                 HStack {
@@ -103,7 +106,7 @@ struct BrowserSettingsView: View {
                         app.browser.refresh()
                     }
                     Button("Sort Alphabetically") {
-                        withAnimation(.snappy) {
+                        withAnimation(.easeOut(duration: Metrics.rowReorderSeconds)) {
                             app.browser.sortAlphabetically()
                         }
                     }
@@ -251,6 +254,30 @@ struct BrowserSettingsView: View {
         .formStyle(.grouped)
     }
 
+    /// Full-row drop target, drawn like a selected list row: rounded corners,
+    /// accent tint and a hairline accent border.
+    private func dropHighlight(_ browser: InstalledBrowser) -> some View {
+        let targeted = dropTargetID == browser.bundleID
+        return RoundedRectangle(cornerRadius: Metrics.rowCorner, style: .continuous)
+            .fill(Color.accentColor.opacity(Metrics.dropTargetFillOpacity))
+            .overlay {
+                RoundedRectangle(
+                    cornerRadius: Metrics.rowCorner,
+                    style: .continuous
+                )
+                .strokeBorder(
+                    Color.accentColor.opacity(Metrics.dropTargetStrokeOpacity),
+                    lineWidth: Metrics.dropTargetStrokeWidth
+                )
+            }
+            .opacity(targeted ? 1 : 0)
+            .animation(
+                .easeOut(duration: Metrics.dropTargetFadeSeconds),
+                value: targeted
+            )
+            .allowsHitTesting(false)
+    }
+
     /// Move a visible browser one place, for the menu and accessibility
     /// actions that stand in for dragging.
     private func canMove(_ browser: InstalledBrowser, by offset: Int) -> Bool {
@@ -263,7 +290,7 @@ struct BrowserSettingsView: View {
         let list = app.browser.visibleBrowsers
         guard let index = list.firstIndex(of: browser),
               list.indices.contains(index + offset) else { return }
-        withAnimation(.snappy) {
+        withAnimation(.easeOut(duration: Metrics.rowReorderSeconds)) {
             // Visible browsers are the prefix of the stored order, so the
             // list index is also the index in `browsers`.
             app.browser.move(
@@ -299,6 +326,9 @@ struct BrowserSettingsView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Show or hide \(browser.name)")
         }
+        // Inset the content from the row edge so the drop highlight keeps
+        // the same breathing room as a selected row in a native list.
+        .padding(.horizontal, Metrics.spacingS)
     }
 
     /// Handle, icon and name. Dragging starts here, not on the whole row:
@@ -333,7 +363,7 @@ struct BrowserSettingsView: View {
         .padding(.vertical, Metrics.spacingS)
         .background(
             .regularMaterial,
-            in: RoundedRectangle(cornerRadius: Metrics.pickerRowCorner)
+            in: RoundedRectangle(cornerRadius: Metrics.rowCorner, style: .continuous)
         )
         .fixedSize()
     }

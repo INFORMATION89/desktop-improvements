@@ -148,14 +148,14 @@ struct BrowserPickerView: View {
             .foregroundStyle(selected ? Color.white : Color.primary)
             .background(
                 RoundedRectangle(
-                    cornerRadius: Metrics.pickerRowCorner,
+                    cornerRadius: Metrics.rowCorner,
                     style: .continuous
                 )
                 .fill(selected ? Color.accentColor : Color.clear)
             )
             .contentShape(
                 RoundedRectangle(
-                    cornerRadius: Metrics.pickerRowCorner,
+                    cornerRadius: Metrics.rowCorner,
                     style: .continuous
                 )
             )
