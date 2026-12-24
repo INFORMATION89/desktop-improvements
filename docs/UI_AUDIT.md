@@ -82,7 +82,7 @@ window keeps its own retained `NSWindow` so System Settings cannot dismiss it.
 - Window matching uses the private `_AXUIElementGetWindow` symbol when
   available, with a title fallback.
 - The local signing identity is self-signed and only valid on this machine.
-- Wallpaper history keeps three entries in `UserDefaults`; the "Next" item
+- Wallpaper history keeps twenty entries in `UserDefaults`; the "Next" item
   only exists while folder rotation is on.
 - The Wallpaper preview and carousel use native `ScrollView` + `LazyHStack` +
   `scrollTargetBehavior` (no third-party carousel dependency).

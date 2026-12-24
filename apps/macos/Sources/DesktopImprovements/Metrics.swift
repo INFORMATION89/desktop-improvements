@@ -58,6 +58,7 @@ enum Metrics {
     static let minimumRefreshRate: Int = 60
 
     // Wallpaper
+    static let wallpaperHistoryLimit: Int = 20
     static let wallpaperPollSeconds: Int = 30
     static let wallpaperPollLeewaySeconds: Int = 5
     static let wallpaperWriteDebounceMs: Int = 150

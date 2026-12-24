@@ -20,7 +20,8 @@ final class WallpaperService: ObservableObject {
     @Published private(set) var lastSlot: String?
     @Published private(set) var lastApplied: Date?
     @Published private(set) var lastError: String?
-    /// Recently applied images, newest first (max 3).
+    /// Recently applied images, newest first, capped at
+    /// `Metrics.wallpaperHistoryLimit`.
     @Published private(set) var history: [String] = []
     /// The next image the rotation would show, when it is known.
     @Published private(set) var nextImage: String?
@@ -67,7 +68,10 @@ final class WallpaperService: ObservableObject {
     ]
 
     init() {
-        history = UserDefaults.standard.stringArray(forKey: Self.historyKey) ?? []
+        let savedHistory = UserDefaults.standard.stringArray(
+            forKey: Self.historyKey
+        ) ?? []
+        history = Array(savedHistory.prefix(Metrics.wallpaperHistoryLimit))
         lastAutomaticKey = UserDefaults.standard.string(
             forKey: Self.automaticKeyDefaultsKey
         )
@@ -624,8 +628,10 @@ final class WallpaperService: ObservableObject {
         lastApplied = Date()
         history.removeAll { $0 == path }
         history.insert(path, at: 0)
-        if history.count > 3 {
-            history.removeLast(history.count - 3)
+        if history.count > Metrics.wallpaperHistoryLimit {
+            history.removeLast(
+                history.count - Metrics.wallpaperHistoryLimit
+            )
         }
         UserDefaults.standard.set(history, forKey: Self.historyKey)
         if remember, let lastSlot {
