@@ -182,10 +182,10 @@ impl FocusState {
             return None;
         }
         let hover = self.hover.as_ref()?;
-        if self.should_ignore(hover) {
-            return None;
-        }
-        if self.focused.as_ref().map(WindowInfo::key) == Some(hover.key()) {
+        // These blocks only clear when focus moves or the configuration
+        // changes. Scheduling a tick for them would fire a zero-delay timer
+        // forever, because the hover deadline is already in the past.
+        if self.blocked_until_focus_changes(hover) {
             return None;
         }
         let mut at = self.hover_since_ms.saturating_add(self.cfg.delay_ms);
@@ -218,6 +218,20 @@ impl FocusState {
 
     /// Checks shared by hover and click activation.
     fn blocked(&self, window: &WindowInfo, now_ms: u64) -> bool {
+        if self.blocked_until_focus_changes(window) {
+            return true;
+        }
+        if let Some((key, activated_at)) = self.last_activation {
+            if key == window.key() && now_ms.saturating_sub(activated_at) < self.cfg.cooldown_ms {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Reasons a window cannot be activated until focus or settings change,
+    /// as opposed to the cooldown, which clears on its own after a deadline.
+    fn blocked_until_focus_changes(&self, window: &WindowInfo) -> bool {
         if self.should_ignore(window) {
             return true;
         }
@@ -240,11 +254,6 @@ impl FocusState {
         // clicking.
         if self.focused.as_ref().map(|focused| focused.pid) == Some(window.pid) {
             return true;
-        }
-        if let Some((key, activated_at)) = self.last_activation {
-            if key == window.key() && now_ms.saturating_sub(activated_at) < self.cfg.cooldown_ms {
-                return true;
-            }
         }
         false
     }
@@ -422,6 +431,7 @@ mod tests {
             state.on_mouse_move(Point { x: 0.0, y: 0.0 }, 10, Some(&other)),
             FocusAction::None
         );
+        assert_eq!(state.next_deadline_ms(10), None);
     }
 
     #[test]
@@ -441,6 +451,7 @@ mod tests {
             state.on_mouse_move(Point { x: 1.0, y: 1.0 }, 50, Some(&a)),
             FocusAction::None
         );
+        assert_eq!(state.next_deadline_ms(50), Some(100));
         assert!(state
             .on_mouse_move(Point { x: 2.0, y: 2.0 }, 120, Some(&a))
             .is_activate());
@@ -460,11 +471,14 @@ mod tests {
             state.on_mouse_move(Point { x: 0.0, y: 0.0 }, 10, Some(&popup)),
             FocusAction::None
         );
-        // Nor may the main window be re-raised over it.
+        // Nor may the main window be re-raised over it. Neither block can
+        // clear without a focus change, so no timer may be scheduled.
+        assert_eq!(state.next_deadline_ms(10), None);
         assert_eq!(
             state.on_mouse_move(Point { x: 1.0, y: 1.0 }, 20, Some(&main)),
             FocusAction::None
         );
+        assert_eq!(state.next_deadline_ms(20), None);
         assert_eq!(state.activations(), 0);
     }
 
