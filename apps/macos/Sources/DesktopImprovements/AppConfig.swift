@@ -28,6 +28,7 @@ struct FocusSettings: Codable, Equatable {
     var warpY = 0.0
     var raiseWindow = true
     var focusWindow = true
+    var silentFocus = false
 }
 
 struct BrowserSettings: Codable, Equatable {

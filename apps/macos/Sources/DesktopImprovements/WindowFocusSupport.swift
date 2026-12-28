@@ -31,8 +31,14 @@ private let focusFunctions: (
     )
 }()
 
+/// True when the running system exposes every private symbol silent focus needs.
+var silentFocusAvailable: Bool { focusFunctions != nil }
+
 /// Uses the SkyLight focus sequence described in AutoRaise's FOCUS_FIRST mode.
 /// https://github.com/sbmpost/AutoRaise/blob/master/AutoRaise.mm
+///
+/// The calls return whether SkyLight accepted them. The caller still has to
+/// verify that the target window became key and fall back to `AXRaise`.
 func focusWindowWithoutRaising(
     pid: pid_t,
     windowID: CGWindowID,
@@ -42,7 +48,13 @@ func focusWindowWithoutRaising(
     var process = ProcessSerialNumber()
     guard focusFunctions.getProcess(pid, &process) == noErr else { return false }
 
-    // SkyLight uses a fixed-size event record with the window ID at offset 0x3c.
+    // SkyLight event record layout, as used by yabai and AutoRaise:
+    //   0x04      record size (0xf8 bytes)
+    //   0x08      event kind: 0x01 key down, 0x02 key up, 0x0d same-app move
+    //   0x20..0x2f opaque focus field, 0xff
+    //   0x3a      focus event field, 0x10
+    //   0x3c..0x3f little-endian CGWindowID
+    //   0x8a      same-app phase: 0x02 old window, 0x01 new window
     var event = [UInt8](repeating: 0, count: 0xf8)
     event[0x04] = UInt8(event.count)
 

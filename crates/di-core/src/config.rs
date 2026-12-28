@@ -55,6 +55,9 @@ pub struct FocusConfig {
     pub warp_y: f64,
     pub raise_window: bool,
     pub focus_window: bool,
+    /// Experimental: focus the hovered window without raising the window.
+    /// The shell falls back to raising the window when the private call fails.
+    pub silent_focus: bool,
 }
 
 impl Default for FocusConfig {
@@ -74,6 +77,7 @@ impl Default for FocusConfig {
             warp_y: 0.0,
             raise_window: true,
             focus_window: true,
+            silent_focus: false,
         }
     }
 }
@@ -429,6 +433,7 @@ mod tests {
         let parsed = Config::from_toml_str("[focus]\nenabled = false\n").expect("parse");
         assert!(!parsed.focus.enabled);
         assert_eq!(parsed.focus.settle_ms, FocusConfig::default().settle_ms);
+        assert!(!parsed.focus.silent_focus);
         assert!(parsed.emoji.enabled);
     }
 

@@ -20,6 +20,13 @@ private struct FocusActionPayload: Decodable {
     let reason: String?
 }
 
+private enum ActivationOutcome {
+    case activated
+    case alreadyFocused
+    case skipped
+    case failed
+}
+
 /// Virtual key codes used by the focus engine.
 private enum KeyCode {
     static let leftControl: Int64 = 59
@@ -305,13 +312,21 @@ final class FocusService: ObservableObject {
         guard let action, action.action == "activate", let window = action.window else {
             return
         }
-        if activate(window) {
+        switch activate(window) {
+        case .activated:
             retryNotBefore = 0
             currentFocused = window
             activations += 1
-            Diagnostics.log("activate.ok \(window.bundleId) id=\(window.windowId) raise=\(settings.raiseWindow) focus=\(settings.focusWindow)")
+            Diagnostics.log(
+                "activate.ok \(window.bundleId) id=\(window.windowId) raise=\(settings.raiseWindow) focus=\(settings.focusWindow) silent=\(settings.silentFocus)"
+            )
             warpPointer(into: lastHitFrame)
-        } else {
+        case .alreadyFocused:
+            retryNotBefore = 0
+            currentFocused = window
+        case .skipped:
+            break
+        case .failed:
             // Put the engine back where it was so a later tick can retry,
             // but back off so a failing AX call cannot spin.
             pushFocusedToCore(currentFocused)
@@ -556,48 +571,65 @@ final class FocusService: ObservableObject {
         }
     }
 
-    @discardableResult
-    private func activate(_ window: HoverWindow) -> Bool {
+    private func activate(_ window: HoverWindow) -> ActivationOutcome {
         // Do not pull focus out of a full-screen app (video, presentation).
         if frontmostAppIsFullScreen() {
             Diagnostics.log("activate.skip-fullscreen \(window.bundleId)")
-            return true
+            return .skipped
         }
         guard let application = NSRunningApplication(processIdentifier: window.pid) else {
             axApps.removeValue(forKey: window.pid)
             axWindows.removeValue(forKey: window.pid)
             Diagnostics.log("activate.missing-app pid=\(window.pid)")
-            return false
+            return .failed
+        }
+        guard settings.raiseWindow || settings.focusWindow else {
+            Diagnostics.log("activate.skip-disabled \(window.bundleId)")
+            return .skipped
+        }
+        if isFrontmost(window.pid), focusedWindowID(of: window.pid) == window.windowId {
+            Diagnostics.log("activate.already-focused \(window.bundleId) id=\(window.windowId)")
+            return .alreadyFocused
         }
 
-        guard settings.raiseWindow else {
-            guard settings.focusWindow else { return true }
-
-            var previousWindowID: CGWindowID?
-            if application.isActive {
-                var focusedValue: CFTypeRef?
-                if AXUIElementCopyAttributeValue(
-                    appElement(pid: window.pid),
-                    kAXFocusedWindowAttribute as CFString,
-                    &focusedValue
-                ) == .success, let focusedValue, let focusedWindow = axElement(focusedValue) {
-                    previousWindowID = axWindowID(of: focusedWindow)
+        if settings.silentFocus, settings.focusWindow {
+            if silentFocusAvailable {
+                // Only a focused app has a previous window to deactivate.
+                let previousWindowID = isFrontmost(window.pid)
+                    ? focusedWindowID(of: window.pid)
+                    : nil
+                let requested = focusWindowWithoutRaising(
+                    pid: window.pid,
+                    windowID: window.windowId,
+                    previousWindowID: previousWindowID
+                )
+                if requested, waitForFocusedWindow(window) {
+                    Diagnostics.log(
+                        "activate.silent \(window.bundleId) id=\(window.windowId) verified=true"
+                    )
+                    return .activated
                 }
+                Diagnostics.log(
+                    "activate.silent-failed \(window.bundleId) id=\(window.windowId) requested=\(requested) frontmost=\(isFrontmost(window.pid)) focused=\(focusedWindowID(of: window.pid) ?? 0)"
+                )
+            } else {
+                Diagnostics.log("activate.silent-unavailable \(window.bundleId)")
             }
-            if previousWindowID == window.windowId { return true }
-
-            let focused = focusWindowWithoutRaising(
-                pid: window.pid,
-                windowID: window.windowId,
-                previousWindowID: previousWindowID
-            )
-            if !focused {
-                Diagnostics.log("activate.focus-only-failed \(window.bundleId) id=\(window.windowId)")
-            }
-            return focused
+            Diagnostics.log("activate.silent-fallback \(window.bundleId) id=\(window.windowId)")
         }
 
-        let activated = application.activate(options: [.activateIgnoringOtherApps, .activateAllWindows])
+        return activatePublicly(window, application: application)
+    }
+
+    private func activatePublicly(
+        _ window: HoverWindow,
+        application: NSRunningApplication
+    ) -> ActivationOutcome {
+        var options: NSApplication.ActivationOptions = [.activateIgnoringOtherApps]
+        if settings.raiseWindow {
+            options.insert(.activateAllWindows)
+        }
+        let activated = application.activate(options: options)
 
         let appElement = appElement(pid: window.pid)
         let frontmostError = AXUIElementSetAttributeValue(
@@ -610,7 +642,7 @@ final class FocusService: ObservableObject {
             Diagnostics.log(
                 "activate.no-window \(window.bundleId) id=\(window.windowId) ns=\(activated) active=\(application.isActive) front=\(frontmostError.rawValue)"
             )
-            return !settings.focusWindow || application.isActive
+            return !settings.focusWindow && isFrontmost(window.pid) ? .activated : .failed
         }
 
         let raiseError = AXUIElementPerformAction(windowElement, kAXRaiseAction as CFString)
@@ -635,13 +667,61 @@ final class FocusService: ObservableObject {
             )
         }
 
+        let frontmost = isFrontmost(window.pid)
+        var worked = raiseError == .success || frontmost
+        if settings.focusWindow {
+            worked = worked || focusError == .success || mainError == .success
+        }
         Diagnostics.log(
-            "activate \(window.bundleId) id=\(window.windowId) ns=\(activated) active=\(application.isActive) front=\(frontmostError.rawValue) raise=\(raiseError.rawValue) focus=\(focusError.rawValue) main=\(mainError.rawValue)"
+            "activate \(window.bundleId) id=\(window.windowId) ns=\(activated) active=\(application.isActive) frontmost=\(frontmost) front=\(frontmostError.rawValue) raise=\(raiseError.rawValue) focus=\(focusError.rawValue) main=\(mainError.rawValue) ok=\(worked)"
         )
-        return focusError == .success
-            || mainError == .success
-            || raiseError == .success
-            || application.isActive
+        return worked ? .activated : .failed
+    }
+
+    private func isFrontmost(_ pid: pid_t) -> Bool {
+        if NSWorkspace.shared.frontmostApplication?.processIdentifier == pid {
+            return true
+        }
+        return axFrontmost(pid)
+    }
+
+    private func axFrontmost(_ pid: pid_t) -> Bool {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(
+            appElement(pid: pid),
+            kAXFrontmostAttribute as CFString,
+            &value
+        ) == .success else { return false }
+        return value as? Bool ?? false
+    }
+
+    /// The private calls return before the target app processes the focus
+    /// event. Poll briefly until the app reports the target as its focused
+    /// window, then let the caller fall back if it never does.
+    private func waitForFocusedWindow(_ window: HoverWindow) -> Bool {
+        let deadline = nowMs() + Metrics.silentFocusVerifyTimeoutMs
+        while true {
+            if isFrontmost(window.pid), focusedWindowID(of: window.pid) == window.windowId {
+                return true
+            }
+            if nowMs() >= deadline {
+                return false
+            }
+            usleep(Metrics.silentFocusVerifyIntervalUs)
+        }
+    }
+
+    private func focusedWindowID(of pid: pid_t) -> CGWindowID? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(
+            appElement(pid: pid),
+            kAXFocusedWindowAttribute as CFString,
+            &value
+        ) == .success,
+            let value,
+            let window = axElement(value)
+        else { return nil }
+        return axWindowID(of: window)
     }
 
     private func frontmostAppIsFullScreen() -> Bool {
