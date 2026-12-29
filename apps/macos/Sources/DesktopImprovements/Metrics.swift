@@ -40,6 +40,9 @@ enum Metrics {
     // Focus engine
     static let axMessagingTimeout: Float = 0.25
     static let focusRetryDelayMs: UInt64 = 300
+    static let focusSyncDelayMs: Int = 30
+    static let focusObserverRetryDelayMs: Int = 200
+    static let focusObserverMaxAttempts: Int = 3
     static let spaceChangeSettleMs: Int = 250
     static let warpCenter: Double = 0.5
 

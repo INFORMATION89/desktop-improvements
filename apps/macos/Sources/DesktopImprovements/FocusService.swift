@@ -51,8 +51,15 @@ final class FocusService: ObservableObject {
     private var axApps: [pid_t: AXUIElement] = [:]
     private var axWindows: [pid_t: [AXUIElement]] = [:]
     private var currentFocused: HoverWindow?
+    private var focusObserver: AXObserver?
+    private var focusObserverSource: CFRunLoopSource?
+    private var observedFocusPID: pid_t?
+    private var focusObservationEnabled = false
+    private var focusSyncGeneration: UInt64 = 0
+    private var focusObserverRetryGeneration: UInt64 = 0
     private var retryNotBefore: UInt64 = 0
     private var observers: [NSObjectProtocol] = []
+    private var workspaceObservers: [NSObjectProtocol] = []
     private var controlHeld = false
     private var spaceSuppressed = false
     private var lastLoggedHit: UInt32?
@@ -72,11 +79,24 @@ final class FocusService: ObservableObject {
                 queue: .main
             ) { [weak self] _ in
                 self?.refreshPermissions()
+                self?.handleFrontmostAppChange()
+            }
+        )
+        // NSWorkspace posts these on its own center, not the default one.
+        // Switching apps or windows changes which window the core should
+        // treat as already focused, even when the pointer does not move.
+        workspaceObservers.append(
+            NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.didActivateApplicationNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                self?.handleFrontmostAppChange()
             }
         )
         // Switching spaces can put another window under a stationary pointer.
-        observers.append(
-            NotificationCenter.default.addObserver(
+        workspaceObservers.append(
+            NSWorkspace.shared.notificationCenter.addObserver(
                 forName: NSWorkspace.activeSpaceDidChangeNotification,
                 object: nil,
                 queue: .main
@@ -88,6 +108,7 @@ final class FocusService: ObservableObject {
 
     deinit {
         observers.forEach(NotificationCenter.default.removeObserver)
+        workspaceObservers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
         stop()
         if let state {
             di_focus_free(state)
@@ -116,6 +137,7 @@ final class FocusService: ObservableObject {
         }
         guard eventTap == nil else {
             running = true
+            startFocusObservation()
             return
         }
 
@@ -148,9 +170,13 @@ final class FocusService: ObservableObject {
         running = true
         lastError = nil
         Diagnostics.log("start.tap-ok")
+        startFocusObservation()
     }
 
     func stop() {
+        focusObservationEnabled = false
+        focusSyncGeneration &+= 1
+        detachFocusObserver()
         cancelDeadline()
         if let eventTap {
             CGEvent.tapEnable(tap: eventTap, enable: false)
@@ -238,6 +264,7 @@ final class FocusService: ObservableObject {
             handle(action: action)
         case .leftMouseDown:
             cancelDeadline()
+            scheduleFocusSync()
             guard settings.clickToFocus, !IsSecureEventInputEnabled() else {
                 return
             }
@@ -311,11 +338,202 @@ final class FocusService: ObservableObject {
             activations += 1
             Diagnostics.log("activate.ok \(window.bundleId) id=\(window.windowId) raise=\(settings.raiseWindow) focus=\(settings.focusWindow)")
             warpPointer(into: lastHitFrame)
+            scheduleFocusSync()
         } else {
             // Put the engine back where it was so a later tick can retry,
             // but back off so a failing AX call cannot spin.
             pushFocusedToCore(currentFocused)
             retryNotBefore = nowMs() + Metrics.focusRetryDelayMs
+            scheduleFocusSync()
+        }
+    }
+
+    // MARK: - Focus tracking
+
+    private func startFocusObservation() {
+        focusObservationEnabled = true
+        scheduleFocusSync()
+    }
+
+    private func handleFrontmostAppChange() {
+        guard focusObservationEnabled else { return }
+        scheduleFocusSync()
+    }
+
+    private func frontmostForeignPID() -> pid_t? {
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        return NSWorkspace.shared.frontmostApplication.flatMap {
+            $0.processIdentifier == ownPID ? nil : $0.processIdentifier
+        }
+    }
+
+    /// Watch the frontmost app for the window that holds focus. Apps that
+    /// only expose a main window still report a change.
+    private func attachFocusObserver(to targetPID: pid_t?, attempt: Int) {
+        if targetPID == observedFocusPID, focusObserver != nil { return }
+        detachFocusObserver()
+        guard let targetPID else { return }
+
+        let app = appElement(pid: targetPID)
+        var observer: AXObserver?
+        guard AXObserverCreate(targetPID, focusObserverCallback, &observer) == .success,
+              let observer else {
+            Diagnostics.log("focus.observe.create-failed pid=\(targetPID) attempt=\(attempt)")
+            scheduleFocusObserverRetry(pid: targetPID, attempt: attempt)
+            return
+        }
+        let refcon = Unmanaged.passUnretained(self).toOpaque()
+        let focused = AXObserverAddNotification(
+            observer,
+            app,
+            kAXFocusedWindowChangedNotification as CFString,
+            refcon
+        )
+        let main = AXObserverAddNotification(
+            observer,
+            app,
+            kAXMainWindowChangedNotification as CFString,
+            refcon
+        )
+        guard focused == .success || main == .success else {
+            Diagnostics.log(
+                "focus.observe.add-failed pid=\(targetPID) attempt=\(attempt) focused=\(focused.rawValue) main=\(main.rawValue)"
+            )
+            scheduleFocusObserverRetry(pid: targetPID, attempt: attempt)
+            return
+        }
+        let source = AXObserverGetRunLoopSource(observer)
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        focusObserver = observer
+        focusObserverSource = source
+        observedFocusPID = targetPID
+        Diagnostics.log("focus.observe pid=\(targetPID) attempt=\(attempt)")
+    }
+
+    /// A freshly switched-to app can refuse AX notifications for a moment,
+    /// for example while it is still starting. Retry a few times if it is
+    /// still frontmost.
+    private func scheduleFocusObserverRetry(pid: pid_t, attempt: Int) {
+        guard attempt < Metrics.focusObserverMaxAttempts else { return }
+        let generation = focusObserverRetryGeneration
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + .milliseconds(Metrics.focusObserverRetryDelayMs)
+        ) { [weak self] in
+            guard let self,
+                  self.focusObservationEnabled,
+                  self.focusObserverRetryGeneration == generation
+            else { return }
+            let target = self.frontmostForeignPID()
+            self.attachFocusObserver(to: target, attempt: target == pid ? attempt + 1 : 1)
+            // The first sync may have run before the app answered AX.
+            if let target, self.observedFocusPID == target {
+                self.scheduleFocusSync()
+            }
+        }
+    }
+
+    private func detachFocusObserver() {
+        focusObserverRetryGeneration &+= 1
+        if let source = focusObserverSource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+        }
+        focusObserverSource = nil
+        focusObserver = nil
+        observedFocusPID = nil
+    }
+
+    private func scheduleFocusSync() {
+        guard focusObservationEnabled else { return }
+        focusSyncGeneration &+= 1
+        let generation = focusSyncGeneration
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + .milliseconds(Metrics.focusSyncDelayMs)
+        ) { [weak self] in
+            guard let self,
+                  self.focusObservationEnabled,
+                  self.focusSyncGeneration == generation
+            else { return }
+            self.syncFocusedWindowToCore()
+        }
+    }
+
+    fileprivate func focusObserverFired() {
+        scheduleFocusSync()
+    }
+
+    /// Read the window that has focus now and hand it to the core. A frontmost
+    /// app other than this one without a focused window clears the value; this
+    /// app's own windows are never engine targets, so they clear it too.
+    private func syncFocusedWindowToCore() {
+        let frontmost = NSWorkspace.shared.frontmostApplication
+        let targetPID = frontmostForeignPID()
+        // Workspace notifications can arrive before frontmostApplication
+        // updates, and self-activated windows may not post one at all.
+        // Follow whatever is frontmost now.
+        if targetPID != observedFocusPID {
+            attachFocusObserver(to: targetPID, attempt: 1)
+        }
+        var resolved: HoverWindow?
+        if let frontmost, let pid = targetPID {
+            let app = appElement(pid: pid)
+            if let axWindow = axFocusedWindow(of: app),
+               let windowID = resolveWindowID(of: axWindow, pid: pid) {
+                resolved = HoverWindow(
+                    pid: pid,
+                    windowId: windowID,
+                    bundleId: frontmost.bundleIdentifier ?? "",
+                    title: ""
+                )
+            }
+        }
+        if !sameWindow(resolved, currentFocused) {
+            currentFocused = resolved
+            Diagnostics.log("focus.sync \(resolved?.bundleId ?? "none") id=\(resolved?.windowId ?? 0)")
+        }
+        pushFocusedToCore(resolved)
+    }
+
+    private func resolveWindowID(of element: AXUIElement, pid: pid_t) -> CGWindowID? {
+        if let identifier = axWindowID(of: element), identifier != 0 {
+            return identifier
+        }
+        // `_AXUIElementGetWindow` is private; without it, match the AX frame
+        // against the on-screen window list instead.
+        guard let frame = axFrame(of: element),
+              let list = CGWindowListCopyWindowInfo(
+                  [.optionOnScreenOnly, .excludeDesktopElements],
+                  kCGNullWindowID
+              ) as? [[String: Any]]
+        else { return nil }
+        var best: (id: CGWindowID, delta: CGFloat)?
+        for info in list {
+            let ownerPID = info[kCGWindowOwnerPID as String] as? pid_t ?? 0
+            let layer = info[kCGWindowLayer as String] as? Int ?? -1
+            guard ownerPID == pid,
+                  layer == 0,
+                  let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+                  let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary)
+            else { continue }
+            let delta = abs(rect.minX - frame.minX)
+                + abs(rect.minY - frame.minY)
+                + abs(rect.width - frame.width)
+                + abs(rect.height - frame.height)
+            if best.map({ delta < $0.delta }) ?? true {
+                let identifier = info[kCGWindowNumber as String] as? CGWindowID ?? 0
+                best = (identifier, delta)
+            }
+        }
+        guard let best, best.id != 0, best.delta <= Metrics.windowMatchTolerance else {
+            return nil
+        }
+        return best.id
+    }
+
+    private func sameWindow(_ lhs: HoverWindow?, _ rhs: HoverWindow?) -> Bool {
+        switch (lhs, rhs) {
+        case (nil, nil): return true
+        case let (lhs?, rhs?): return lhs.pid == rhs.pid && lhs.windowId == rhs.windowId
+        default: return false
         }
     }
 
@@ -444,7 +662,12 @@ final class FocusService: ObservableObject {
             }
 
             let pid = info[kCGWindowOwnerPID as String] as? Int32 ?? 0
-            guard pid != ownPID else { continue }
+            // A window of this app is the topmost window at the pointer.
+            // Do not fall through to whatever is visible behind it.
+            guard pid != ownPID else {
+                lastHitFrame = nil
+                return nil
+            }
 
             let windowID = info[kCGWindowNumber as String] as? UInt32 ?? 0
             let title = (info[kCGWindowName as String] as? String)
@@ -716,6 +939,17 @@ final class FocusService: ObservableObject {
         ) == .success else { return "" }
         return value as? String ?? ""
     }
+}
+
+private func focusObserverCallback(
+    observer: AXObserver,
+    element: AXUIElement,
+    notification: CFString,
+    refcon: UnsafeMutableRawPointer?
+) {
+    guard let refcon else { return }
+    let service = Unmanaged<FocusService>.fromOpaque(refcon).takeUnretainedValue()
+    service.focusObserverFired()
 }
 
 private func focusTapCallback(
