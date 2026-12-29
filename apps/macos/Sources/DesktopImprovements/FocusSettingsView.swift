@@ -36,6 +36,30 @@ struct FocusSettingsView: View {
         )
     }
 
+    private var raiseAllWindows: Binding<Bool> {
+        Binding(
+            get: { app.config.focus.raiseWindow },
+            set: { enabled in
+                app.config.focus.raiseWindow = enabled
+                if enabled {
+                    app.config.focus.silentFocus = false
+                }
+            }
+        )
+    }
+
+    private var silentFocus: Binding<Bool> {
+        Binding(
+            get: { app.config.focus.silentFocus },
+            set: { enabled in
+                app.config.focus.silentFocus = enabled
+                if enabled {
+                    app.config.focus.raiseWindow = false
+                }
+            }
+        )
+    }
+
     private var warpEnabled: Binding<Bool> {
         Binding(
             get: { app.config.focus.warpX > 0 || app.config.focus.warpY > 0 },
@@ -100,14 +124,24 @@ struct FocusSettingsView: View {
                 Toggle("Focus follows mouse", isOn: $app.config.focus.enabled)
                 Toggle("Bring the hovered window forward", isOn: $app.config.focus.focusWindow)
                     .disabled(!app.config.focus.enabled)
-                Toggle("Bring all of the app's windows forward", isOn: $app.config.focus.raiseWindow)
+                Toggle("Bring all of the app's windows forward", isOn: raiseAllWindows)
                     .disabled(!app.config.focus.enabled)
+                Toggle("Focus without raising (experimental)", isOn: silentFocus)
+                    .disabled(
+                        !app.config.focus.enabled
+                            || !app.config.focus.focusWindow
+                            || !silentFocusAvailable
+                    )
                 Toggle("Focus on click instead of hover", isOn: $app.config.focus.clickToFocus)
                     .disabled(!app.config.focus.enabled)
             } header: {
                 Text("Behaviour")
             } footer: {
-                Text("macOS only supports raising a window, not focusing it silently. Bringing one window forward activates its app.")
+                if silentFocusAvailable {
+                    Text("Bringing a window forward activates its app. Focus without raising is experimental, uses undocumented macOS calls, needs \"Bring the hovered window forward\" on, and falls back to raising the window.")
+                } else {
+                    Text("Bringing a window forward activates its app. Focus without raising is unavailable on this macOS version.")
+                }
             }
 
             Section {
