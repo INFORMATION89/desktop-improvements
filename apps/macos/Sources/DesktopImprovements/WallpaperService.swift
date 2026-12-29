@@ -38,7 +38,14 @@ final class WallpaperService: ObservableObject {
     private var lightFiles: [String] = []
     private var darkFiles: [String] = []
     private var pixelSizeCache: [String: CGSize] = [:]
-    private var folderCache: [String: (modified: Date?, files: [String])] = [:]
+    private var folderCache: [String: [String]] = [:]
+    private let folderQueue = DispatchQueue(
+        label: "dev.desktopimprovements.wallpaper-folders",
+        qos: .utility
+    )
+    private var folderScanInFlight = false
+    private var folderScanRequested = false
+    private var folderScanRequestedForce = false
 
     private struct ScreenPlan {
         let screen: NSScreen
@@ -89,7 +96,7 @@ final class WallpaperService: ObservableObject {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            self?.applyNow(force: true)
+            self?.requestApply(force: true)
         }
 
         spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
@@ -121,7 +128,7 @@ final class WallpaperService: ObservableObject {
             // AppState may still be initializing here; wait until the app
             // exists before touching appearances or the desktop.
             DispatchQueue.main.async { [weak self] in
-                self?.applyNow(force: force)
+                self?.requestApply(force: force)
             }
         } else {
             stop()
@@ -139,7 +146,7 @@ final class WallpaperService: ObservableObject {
             leeway: .seconds(Metrics.wallpaperPollLeewaySeconds)
         )
         source.setEventHandler { [weak self] in
-            self?.applyNow(force: false)
+            self?.requestApply(force: false)
         }
         source.resume()
         timer = source
@@ -207,22 +214,33 @@ final class WallpaperService: ObservableObject {
         // A folder means a random picture. Re-roll when the slot is first
         // used, when the appearance changes, or when the saved one is gone;
         // otherwise keep the picture already showing.
+        let ownSlotFiles = ownFiles(for: choice.slot)
         var chosenPath = choice.path
+        var repairedSource = false
         if settings.rotateMinutes == 0 {
             let folderFiles = files(for: choice.slot)
-            if folderFiles.count > 1 {
-                let saved = manualChoices[choice.slot]
-                if !slotChanged, let saved, folderFiles.contains(saved) {
-                    chosenPath = saved
-                } else {
+            if let saved = manualChoices[choice.slot],
+               !slotChanged,
+               folderFiles.contains(saved) {
+                chosenPath = saved
+            } else if !folderFiles.isEmpty {
+                let savedIsValid = manualChoices[choice.slot]
+                    .map(folderFiles.contains) ?? false
+                if folderFiles.count > 1 {
                     let candidates = folderFiles.filter { $0 != lastImage }
                     chosenPath = (candidates.isEmpty ? folderFiles : candidates)
                         .randomElement() ?? choice.path
+                } else {
+                    chosenPath = folderFiles[0]
+                }
+                if !ownSlotFiles.isEmpty {
                     manualChoices[choice.slot] = chosenPath
                     UserDefaults.standard.set(manualChoices, forKey: Self.manualKey)
                 }
-            } else if let only = folderFiles.first {
-                chosenPath = only
+                if !savedIsValid, !ownSlotFiles.isEmpty,
+                   let lastImage, !ownSlotFiles.contains(lastImage) {
+                    repairedSource = true
+                }
             }
         }
 
@@ -241,9 +259,10 @@ final class WallpaperService: ObservableObject {
             automaticKey = "\(choice.slot)-\(tick)"
         }
 
-        // Nothing due: keep whatever the person chose by hand.
+        // Nothing due: keep whatever the person chose by hand unless the
+        // active folder now has its own pictures after a fallback.
         let due = automaticKey != lastAutomaticKey
-        if !force && !due {
+        if !force && !due && !repairedSource {
             canChooseAnother = files(for: choice.slot).count > 1
             updateNext(at: epochMinutes)
             return
@@ -319,12 +338,25 @@ final class WallpaperService: ObservableObject {
         return UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark"
     }
 
-    private func files(for slot: String) -> [String] {
+    private func ownFiles(for slot: String) -> [String] {
         switch slot {
         case "dark":
-            return darkFiles.isEmpty ? lightFiles : darkFiles
+            return darkFiles
         case "light":
-            return lightFiles.isEmpty ? darkFiles : lightFiles
+            return lightFiles
+        default:
+            return []
+        }
+    }
+
+    private func files(for slot: String) -> [String] {
+        let own = ownFiles(for: slot)
+        if !own.isEmpty {
+            return own
+        }
+        switch slot {
+        case "dark":
+            return lightFiles
         default:
             return lightFiles.isEmpty ? darkFiles : lightFiles
         }
@@ -426,28 +458,70 @@ final class WallpaperService: ObservableObject {
         return filterBySize(filterExcluded(files))
     }
 
-    /// Directory contents are cached until the folder's modification date
-    /// changes, so the 30 s timer does not re-enumerate a cloud folder.
     private func folderImages(at path: String) -> [String] {
-        let url = URL(fileURLWithPath: path)
-        let modified = (try? url.resourceValues(
-            forKeys: [.contentModificationDateKey]
-        ))?.contentModificationDate
+        folderCache[path] ?? []
+    }
 
-        if let cached = folderCache[path], cached.modified == modified {
-            return cached.files
+    /// Refresh folder listings off the main thread. Cloud folders can be slow
+    /// to list and can change contents without updating the directory's
+    /// modification date, so metadata is not a reliable cache key.
+    private func requestApply(force: Bool) {
+        guard settings.enabled else { return }
+        folderScanRequested = true
+        folderScanRequestedForce = folderScanRequestedForce || force
+        guard !folderScanInFlight else { return }
+        startFolderScan()
+    }
+
+    private func startFolderScan() {
+        folderScanRequested = false
+        let force = folderScanRequestedForce
+        folderScanRequestedForce = false
+        folderScanInFlight = true
+        let folders = folderSources()
+        folderQueue.async { [weak self] in
+            var listings: [String: [String]] = [:]
+            for path in folders {
+                listings[path] = Self.listImages(in: path)
+            }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.folderScanInFlight = false
+                for (path, files) in listings {
+                    self.folderCache[path] = files
+                }
+                if self.folderScanRequested {
+                    self.folderScanRequestedForce =
+                        self.folderScanRequestedForce || force
+                    self.startFolderScan()
+                } else {
+                    self.applyNow(force: force)
+                }
+            }
         }
+    }
 
+    private func folderSources() -> [String] {
+        var sources = [settings.light, settings.dark]
+        if settings.perDisplay {
+            for display in settings.displays {
+                sources.append(display.light)
+                sources.append(display.dark)
+            }
+        }
+        return Set(sources.filter { !$0.isEmpty && isFolder($0) }).sorted()
+    }
+
+    private static func listImages(in path: String) -> [String] {
+        let url = URL(fileURLWithPath: path)
         let contents = (try? FileManager.default.contentsOfDirectory(
             at: url,
             includingPropertiesForKeys: nil
         )) ?? []
-        let files = contents
+        return contents
             .filter { Self.imageExtensions.contains($0.pathExtension.lowercased()) }
             .map(\.path)
             .sorted()
-        folderCache[path] = (modified, files)
-        return files
     }
 
     private func filterExcluded(_ files: [String]) -> [String] {
@@ -634,7 +708,7 @@ final class WallpaperService: ObservableObject {
             )
         }
         UserDefaults.standard.set(history, forKey: Self.historyKey)
-        if remember, let lastSlot {
+        if remember, let lastSlot, ownFiles(for: lastSlot).contains(path) {
             manualChoices[lastSlot] = path
             UserDefaults.standard.set(manualChoices, forKey: Self.manualKey)
         }
